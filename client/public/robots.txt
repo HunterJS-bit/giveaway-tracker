@@ -9,7 +9,6 @@ Disallow: /api/
 Disallow: /login
 Disallow: /forgot-password
 Disallow: /reset-password
-Disallow: /submit
 
 # Sitemap location
 Sitemap: https://svenagradneigre.rs/sitemap.xml
