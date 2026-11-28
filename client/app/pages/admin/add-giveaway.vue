@@ -300,9 +300,7 @@ const uploadFile = async (file: File) => {
       baseURL: config.public.apiBase,
       method: 'POST',
       body: formData,
-      headers: {
-        Authorization: `Bearer ${auth.token.value}`
-      }
+      credentials: 'include'
     });
 
     form.value.imageUrl = response.url;
@@ -334,9 +332,7 @@ const handleSubmit = async () => {
       baseURL: config.public.apiBase,
       method: 'POST',
       body: payload,
-      headers: {
-        Authorization: `Bearer ${auth.token.value}`
-      }
+      credentials: 'include'
     });
 
     router.push('/admin');

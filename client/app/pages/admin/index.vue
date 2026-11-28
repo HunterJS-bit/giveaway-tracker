@@ -83,9 +83,7 @@ const fetchSubmissions = async () => {
   try {
     const data = await $fetch<Submission[]>('/api/admin/submissions', {
       baseURL: config.public.apiBase,
-      headers: {
-        Authorization: `Bearer ${auth.token.value}`
-      }
+      credentials: 'include'
     });
     submissions.value = data || [];
   } catch (err: any) {
@@ -108,9 +106,7 @@ const handleAction = async (id: string, action: 'approve' | 'reject') => {
     await $fetch(`/api/admin/submissions/${id}/${action}`, {
       baseURL: config.public.apiBase,
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${auth.token.value}`
-      }
+      credentials: 'include'
     });
     
     // Remove from list

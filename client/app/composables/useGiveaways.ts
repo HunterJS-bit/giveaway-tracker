@@ -53,6 +53,27 @@ const isSameQuery = (current: FeedQuery, next: Record<string, string>): boolean 
     return [...keys].every(key => readQueryValue(current[key]) === (next[key] ?? ''));
 };
 
+/**
+ * `useState` values are serialized into Nuxt's hydration payload. Feed cards
+ * only need these fields; the long HTML `description` alone added ~11 KB to
+ * every homepage response. Detail pages fetch the full record from the API.
+ */
+const compactGiveaway = (g: any) => ({
+    id: g.id,
+    title: g.title,
+    imageUrl: g.imageUrl,
+    category: g.category,
+    brand: g.brand,
+    prizeValue: g.prizeValue,
+    formattedPrizeValue: g.formattedPrizeValue,
+    currency: g.currency,
+    entryCount: g.entryCount,
+    endDate: g.endDate,
+    isFeatured: g.isFeatured,
+    isVerified: g.isVerified,
+    status: g.status,
+});
+
 export const useGiveaways = () => {
     const config = useRuntimeConfig();
     const route = useRoute();
@@ -150,7 +171,7 @@ export const useGiveaways = () => {
                 query: queryParams,
             });
 
-            giveaways.value = response.data || [];
+            giveaways.value = (response.data || []).map(compactGiveaway);
             totalCount.value = response.totalCount || 0;
             page.value = nextPage;
 
