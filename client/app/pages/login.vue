@@ -65,7 +65,7 @@ const submitForm = async () => {
     });
 
     if (response && response.token) {
-      auth.setSession(response.token, response.user);
+      auth.setSession(response.user);
       
       // Redirect to admin if user is admin, otherwise home
       if (response.user.role === 'admin') {

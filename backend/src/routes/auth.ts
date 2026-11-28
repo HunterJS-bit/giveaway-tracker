@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Response } from 'express';
 import { db } from '../db';
 import { users } from '../db/schema';
 import { eq } from 'drizzle-orm';
@@ -14,6 +14,22 @@ const router = Router();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '');
+
+// The web app uses an HttpOnly cookie so the JWT is never readable by JS.
+// `secure` is enabled in production (HTTPS); local HTTP dev still works.
+// The token is also returned in the JSON response for non-browser clients
+// (e.g. the Flutter app) which manage their own storage.
+const authCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
+
+const setAuthCookie = (res: Response, token: string) => {
+  res.cookie('auth_token', token, authCookieOptions);
+};
 
 // Generate ethereal test account for local dev if not provided
 let transporter: nodemailer.Transporter;
@@ -49,6 +65,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     }).returning({ id: users.id, email: users.email, role: users.role });
 
     const token = jwt.sign(newUser, JWT_SECRET, { expiresIn: '7d' });
+    setAuthCookie(res, token);
     res.status(201).json({ user: newUser, token });
 }));
 
@@ -61,6 +78,7 @@ router.post('/login', asyncHandler(async (req, res) => {
     if (!valid) throw new ApiError(400, 'Invalid credentials');
 
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    setAuthCookie(res, token);
     res.json({ user: { id: user.id, email: user.email, role: user.role }, token });
 }));
 
@@ -92,8 +110,14 @@ router.post('/google', asyncHandler(async (req, res) => {
     }
 
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    setAuthCookie(res, token);
     res.json({ user: { id: user.id, email: user.email, role: user.role }, token });
 }));
+
+router.post('/logout', (_req, res) => {
+    res.clearCookie('auth_token', authCookieOptions);
+    res.json({ message: 'Odjavljeni ste' });
+});
 
 router.get('/me', requireAuth as any, (req: AuthRequest, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');

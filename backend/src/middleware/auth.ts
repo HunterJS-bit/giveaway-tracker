@@ -11,13 +11,28 @@ export interface AuthRequest extends Request {
     }
 }
 
+const readCookie = (header: string | undefined, name: string): string | null => {
+    if (!header) return null;
+    for (const part of header.split(';')) {
+        const [key, ...rest] = part.trim().split('=');
+        if (key === name) {
+            try { return decodeURIComponent(rest.join('=')); } catch { return rest.join('='); }
+        }
+    }
+    return null;
+};
+
 export function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    // Prefer the explicit Bearer token (mobile clients), but also accept the
+    // HttpOnly cookie issued to the web app.
+    const token = authHeader?.startsWith('Bearer ')
+        ? authHeader.split(' ')[1]
+        : readCookie(req.headers.cookie, 'auth_token');
+
+    if (!token) {
         return res.status(401).json({ error: 'Unauthorized: Missing or invalid token' });
     }
-
-    const token = authHeader.split(' ')[1];
 
     try {
         const decoded = jwt.verify(token, JWT_SECRET) as any;
