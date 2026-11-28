@@ -77,7 +77,6 @@ export default defineNuxtConfig({
     ],
     // Routes blocked in robots.txt should never be offered to crawlers here.
     exclude: [
-      '/submit',
       '/admin/**',
       '/login',
       '/forgot-password',
@@ -100,6 +99,9 @@ export default defineNuxtConfig({
     // server-rendered response is not cached. The giveaway API is only used
     // for internal Nuxt routes and can stay briefly cached.
     '/': { cache: false },
+    // Cache category HTML briefly so intermittent API/DB hiccups don't surface
+    // as 404/500 for crawlers, while still refreshing within five minutes.
+    '/category/**': { swr: 300 },
     '/api/**': { swr: 600 }
   },
   nitro: {
