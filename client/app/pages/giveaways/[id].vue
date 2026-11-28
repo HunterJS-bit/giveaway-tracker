@@ -84,9 +84,11 @@ const { data: result, error: fetchError } = await useAsyncData(
   () => $fetch(`${config.public.apiBase}/api/giveaways/${id}`),
   {
     getCachedData(key, nuxtApp) {
-      const fromList = giveaways.value.find((g: Giveaway) => g.id === id);
-      if (fromList) return fromList;
-      return nuxtApp.payload.data[key] || nuxtApp.static.data[key];
+      // Reuse the full SSR result during hydration only. Never fall back to
+      // the compact homepage list — it intentionally omits the description.
+      return nuxtApp.isHydrating
+        ? (nuxtApp.payload.data[key] || nuxtApp.static.data[key])
+        : undefined;
     }
   }
 );
@@ -109,7 +111,7 @@ if (result.value) {
 }
 
 // Dynamic SEO meta tags
-const currentGiveaway = computed(() => giveaway.value || result.value as Giveaway);
+const currentGiveaway = computed<Giveaway | null>(() => (result.value as Giveaway) || giveaway.value);
 const seoTitle = computed(() => `${currentGiveaway.value?.title || 'Nagradna igra'} - Osvoji ${currentGiveaway.value?.formattedPrizeValue || currentGiveaway.value?.prizeValue || 'nagradu'}`);
 const seoDescription = computed(() => {
   const giveawayData = currentGiveaway.value;
