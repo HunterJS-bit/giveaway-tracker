@@ -1,5 +1,20 @@
 <script setup lang="ts">
 const { submitGiveaway } = useGiveaways();
+const config = useRuntimeConfig();
+
+const title = 'Predloži nagradnu igru';
+const description = 'Pronašli ste nagradnu igru koje nema na našem sajtu? Pošaljite link na proveru i pomoćite zajednici da pronađe nove nagrade.';
+useSeoMeta({
+  title,
+  ogTitle: title,
+  description,
+  ogDescription: description,
+  ogUrl: `${config.public.siteUrl}/submit`,
+});
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/submit` }],
+});
+
 const url = ref('');
 const isSubmitting = ref(false);
 const message = ref({ text: '', type: '' });

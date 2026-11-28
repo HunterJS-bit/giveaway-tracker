@@ -10,6 +10,10 @@ useSeoMeta({
   ogDescription: description,
   ogUrl: `${config.public.siteUrl}/terms`,
 });
+
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/terms` }],
+});
 </script>
 
 <template>

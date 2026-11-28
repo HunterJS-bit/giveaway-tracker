@@ -10,6 +10,10 @@ useSeoMeta({
   ogDescription: description,
   ogUrl: `${config.public.siteUrl}/cookie-policy`,
 });
+
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/cookie-policy` }],
+});
 </script>
 
 <template>

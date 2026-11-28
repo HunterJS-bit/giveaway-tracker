@@ -10,6 +10,10 @@ useSeoMeta({
   ogDescription: description,
   ogUrl: `${config.public.siteUrl}/privacy`,
 });
+
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/privacy` }],
+});
 </script>
 
 <template>

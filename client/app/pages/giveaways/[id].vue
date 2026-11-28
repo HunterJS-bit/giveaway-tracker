@@ -178,7 +178,7 @@ useHead(() => ({
   script: [
     {
       type: 'application/ld+json',
-      children: JSON.stringify(jsonLd.value)
+      innerHTML: JSON.stringify(jsonLd.value)
     }
   ]
 }));
@@ -234,6 +234,14 @@ onUnmounted(() => {
 
 // The stored value is a slug (e.g. "Tech") — always show the Serbian name.
 const categoryLabel = computed(() => getCategoryLabel(giveaway.value?.category, categories.value));
+
+// Breadcrumb schema mirrors the breadcrumb shown above the detail content.
+const { setJsonLd, breadcrumbs } = useStructuredData();
+setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
+  { name: 'Početna', url: '/' },
+  { name: categoryLabel.value || 'Kategorija', url: `/category/${currentGiveaway.value?.category || ''}` },
+  { name: currentGiveaway.value?.title || 'Nagradna igra' },
+]));
 </script>
 
 <template>

@@ -5,6 +5,7 @@ const posts = [
     excerpt: 'Proverite organizatora, pravila i način na koji se biraju pobednici pre nego što uložite svoje vreme.',
     category: 'Saveti',
     date: '12. oktobar 2025.',
+    dateIso: '2025-10-12',
     readTime: '5 min čitanja',
     icon: '🛡️',
     theme: 'sunset'
@@ -14,6 +15,7 @@ const posts = [
     excerpt: 'Od temeljnog čitanja pravila do praćenja omiljenih brendova — evo šta zaista pravi razliku.',
     category: 'Vodič',
     date: '8. oktobar 2025.',
+    dateIso: '2025-10-08',
     readTime: '4 min čitanja',
     icon: '🎯',
     theme: 'berry'
@@ -23,11 +25,17 @@ const posts = [
     excerpt: 'Izdvajamo nagradne igre sa najvrednijim nagradama i najjednostavnijim načinom učešća.',
     category: 'Pregled',
     date: '3. oktobar 2025.',
+    dateIso: '2025-10-03',
     readTime: '6 min čitanja',
     icon: '🎁',
     theme: 'blue'
   }
 ];
+
+// BlogPosting schema for the three cards rendered below. Each card has a
+// matching anchor id so the mainEntityOfPage URL resolves on the page.
+const { setJsonLd, blogPostings } = useStructuredData();
+setJsonLd('ld-blog-posts', () => blogPostings(posts));
 </script>
 
 <template>
@@ -56,6 +64,7 @@ const posts = [
         <article
           v-for="(post, index) in posts"
           :key="post.title"
+          :id="`blog-${index}`"
           class="blog-card"
           :style="{ animationDelay: `${index * 70}ms` }"
         >

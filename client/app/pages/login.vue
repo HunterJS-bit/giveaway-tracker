@@ -43,6 +43,16 @@ const router = useRouter();
 const auth = useAuth();
 const config = useRuntimeConfig();
 
+const title = 'Prijava na nalog';
+useSeoMeta({
+  title,
+  ogTitle: title,
+  robots: 'noindex, follow',
+});
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/login` }],
+});
+
 const submitForm = async () => {
   loading.value = true;
   errorMessage.value = '';

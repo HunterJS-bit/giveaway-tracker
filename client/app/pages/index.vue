@@ -47,7 +47,7 @@ const pageUrl = (targetPage: number) => {
   return feedUrl(query);
 };
 
-const title = 'Naslovna - Najveća baza nagradnih igara';
+const title = 'Najveća baza nagradnih igara';
 const description = 'Sve nagradne igre na jednom mestu u Srbiji, Hrvatskoj i BIH. Pronađi, učestvuj i osvoji vredne nagrade!';
 
 useSeoMeta({
@@ -65,6 +65,10 @@ useHead(() => ({
     ...(page.value < totalPages.value ? [{ rel: 'next', href: pageUrl(page.value + 1) }] : []),
   ],
 }));
+
+// ItemList mirrors the giveaway cards rendered on the page.
+const { setJsonLd, itemList } = useStructuredData();
+setJsonLd('ld-home-giveaways', () => itemList('Aktivne nagradne igre', giveaways.value));
 
 const statCount = computed(() => (totalCount.value > 0 ? totalCount.value : giveaways.value.length));
 const statCategories = computed(() => categories.value.length || 8);

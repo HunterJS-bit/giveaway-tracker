@@ -11,6 +11,10 @@ useSeoMeta({
   ogUrl: `${config.public.siteUrl}/contact`,
 });
 
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/contact` }],
+});
+
 const isSubmitting = ref(false);
 const message = ref({ text: '', type: '' });
 const form = ref({

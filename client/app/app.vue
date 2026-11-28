@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const config = useRuntimeConfig();
 const auth = useAuth();
+const route = useRoute();
 const siteUrl = (config.public.siteUrl || '').replace(/\/+$/, '');
 const ogImage = `${siteUrl}/og-image.jpg`;
 
@@ -20,6 +21,21 @@ useSeoMeta({
   twitterImage: ogImage,
   twitterImageAlt: 'Sve Nagradne Igre - pronađi svoju sledeću nagradu'
 });
+
+// Self-referencing hreflang. The site has one Serbian version for RS/HR/BIH,
+// so sr-RS + x-default is accurate. Add hr-HR/bs only when real localized
+// versions exist — pointing them at the same Serbian page would be misleading.
+const pageUrl = computed(() => `${siteUrl}${route.fullPath}`);
+useHead(() => ({
+  link: [
+    { rel: 'alternate', hreflang: 'sr-RS', href: pageUrl.value },
+    { rel: 'alternate', hreflang: 'x-default', href: pageUrl.value },
+  ],
+}));
+
+// Site-wide structured data: Organization + WebSite with an in-site search action.
+const { setJsonLd, organization, webSite } = useStructuredData();
+setJsonLd('ld-site', () => [organization(), webSite()]);
 </script>
 
 <template>

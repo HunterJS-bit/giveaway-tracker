@@ -10,6 +10,28 @@ useSeoMeta({
   ogDescription: description,
   ogUrl: `${config.public.siteUrl}/about`,
 });
+
+useHead({
+  link: [{ rel: 'canonical', href: `${config.public.siteUrl}/about` }],
+});
+
+// FAQ schema mirrors the visible questions at the bottom of this page.
+const faqs = [
+  {
+    question: 'Šta je Sve Nagradne Igre?',
+    answer: 'Sve Nagradne Igre je platforma koja na jednom mestu okuplja aktuelne nagradne igre u Srbiji, Hrvatskoj, Bosni i Hercegovini i regionu i olakšava pronalaženje i učestvovanje.',
+  },
+  {
+    question: 'Kako mogu da prijavim nagradnu igru?',
+    answer: 'Ako ste pronašli nagradnu igru koja nije na našem sajtu, pošaljite link preko stranice Predloži nagradnu igru. Naš tim je pregleda i, ukoliko je validna, objavljuje je.',
+  },
+  {
+    question: 'Da li su nagradne igre na sajtu proverene?',
+    answer: 'Objavljujemo samo nagradne igre koje naš tim proveri. Uslove i način izbora pobednika uvek definiše organizator nagradne igre.',
+  },
+];
+const { setJsonLd, faqPage } = useStructuredData();
+setJsonLd('ld-about-faq', () => faqPage(faqs));
 </script>
 
 <template>
@@ -42,6 +64,14 @@ useSeoMeta({
         <p>
           Svako može doprineti! Ako ste pronašli nagradnu igru koja nije na našem sajtu, možete je <NuxtLink to="/submit" class="text-link">predložiti ovde</NuxtLink>. Nakon brze provere, biće objavljena i dostupna svima.
         </p>
+
+        <div class="faq-block">
+          <h2>Često postavljana pitanja</h2>
+          <div v-for="faq in faqs" :key="faq.question" class="faq-item">
+            <h3>{{ faq.question }}</h3>
+            <p>{{ faq.answer }}</p>
+          </div>
+        </div>
 
         <p class="signature">
           Srećno u osvajanju nagrada!<br>
@@ -109,6 +139,25 @@ li {
   line-height: 1.7;
   margin-bottom: 10px;
   color: var(--text-main);
+}
+
+.faq-block {
+  margin-top: 34px;
+}
+
+.faq-item {
+  margin-bottom: 18px;
+}
+
+.faq-item h3 {
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--text-main);
+}
+
+.faq-item p {
+  margin-bottom: 0;
 }
 
 .text-link {

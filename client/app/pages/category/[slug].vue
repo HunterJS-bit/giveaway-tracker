@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Category } from '~/composables/useCategories';
+import { getCategoryIcon, getCategoryLabel } from '~/utils/categories';
 
 interface Giveaway {
   id: string;
@@ -22,19 +23,46 @@ const route = useRoute();
 const slug = route.params.slug as string;
 const config = useRuntimeConfig();
 
-// Fetch category info + giveaways from the new endpoint
-const { data, error } = await useAsyncData(`category-${slug}`, () =>
-  $fetch<{ category: Category; giveaways: Giveaway[], totalCount: number }>(`${config.public.apiBase}/api/categories/${slug}/giveaways`, {
-    query: { limit: 24, sort: 'endingSoonest' }
-  })
-);
+// Fetch category info + giveaways. Retry transient API/database failures so a
+// short outage doesn't turn a valid category URL into a 404 for crawlers.
+const fetchCategory = async () => {
+  const url = `${config.public.apiBase}/api/categories/${slug}/giveaways`;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await $fetch<{ category: Category; giveaways: Giveaway[], totalCount: number }>(url, {
+        query: { limit: 24, sort: 'endingSoonest' }
+      });
+    } catch (err: any) {
+      const status = err?.statusCode ?? err?.response?.status;
+      // A real 404 means the category slug doesn't exist — keep that response.
+      if (status === 404 || attempt === 2) throw err;
+      await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+    }
+  }
+};
 
-// 404 if category not found
-if (error.value || !data.value) {
+const { data, error } = await useAsyncData(`category-${slug}`, fetchCategory);
+
+const errorStatus = (error.value as any)?.statusCode ?? (error.value as any)?.response?.status;
+if (errorStatus === 404) {
   throw createError({ statusCode: 404, statusMessage: 'Category Not Found' });
 }
 
-const category = computed(() => data.value?.category ?? null);
+// On transient upstream failure, still render a useful page with a local label
+// instead of throwing a misleading "Category Not Found".
+const fallbackCategory = (): Category => {
+  const name = getCategoryLabel(slug) || slug;
+  return {
+    id: '',
+    slug,
+    name,
+    description: `Pregled aktivnih nagradnih igara u kategoriji ${name}.`,
+    icon: getCategoryIcon(slug),
+    color: 'var(--primary)',
+  };
+};
+
+const category = computed<Category>(() => data.value?.category ?? fallbackCategory());
 const giveaways = computed(() => data.value?.giveaways ?? []);
 const initialTotalCount = computed(() => data.value?.totalCount ?? 0);
 const isLoading = ref(false);
@@ -42,9 +70,18 @@ const allGiveaways = ref<Giveaway[]>(giveaways.value);
 const hasMore = ref(allGiveaways.value.length < initialTotalCount.value);
 const offset = ref(24);
 
-const seoTitle = computed(() => category.value
-  ? `${category.value.name} - Nagradne igre | Nagradne Igre Tracker`
-  : 'Kategorija - Nagradne Igre Tracker');
+// Breadcrumb + ItemList schema for the category feed.
+const { setJsonLd, breadcrumbs, itemList } = useStructuredData();
+setJsonLd('ld-category', () => [
+  breadcrumbs([
+    { name: 'Početna', url: '/' },
+    { name: category.value.name, url: `/category/${slug}` },
+  ]),
+  itemList(`${category.value.name} - nagradne igre`, allGiveaways.value),
+]);
+
+// titleTemplate already appends "| Nagradne Igre Tracker" globally.
+const seoTitle = computed(() => `${category.value.name} - Nagradne igre`);
 const seoDescription = computed(() => {
   const base = category.value?.description?.trim();
   if (base && base.length > 20) return base.slice(0, 160);
@@ -80,9 +117,11 @@ const loadMore = async () => {
       `${config.public.apiBase}/api/categories/${slug}/giveaways`,
       { query: { limit: 24, offset: offset.value, sort: 'endingSoonest' } }
     );
-    allGiveaways.value.push(...result.giveaways);
-    hasMore.value = allGiveaways.value.length < result.totalCount;
+    allGiveaways.value.push(...(result.giveaways ?? []));
+    hasMore.value = allGiveaways.value.length < (result.totalCount ?? 0);
     offset.value += 24;
+  } catch (err) {
+    console.error('Error loading more giveaways for category:', err);
   } finally {
     isLoading.value = false;
   }
