@@ -5,6 +5,10 @@ import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
 
 const props = defineProps<{
   modelValue: string;
@@ -17,7 +21,9 @@ const emit = defineEmits<{
 const editor = useEditor({
   content: props.modelValue,
   extensions: [
-    StarterKit,
+    StarterKit.configure({
+      table: false,
+    }),
     TextAlign.configure({
       types: ['heading', 'paragraph'],
     }),
@@ -32,6 +38,12 @@ const editor = useEditor({
       inline: true,
       allowBase64: true,
     }),
+    Table.configure({
+      resizable: true,
+    }),
+    TableRow,
+    TableHeader,
+    TableCell,
   ],
   editorProps: {
     attributes: {
@@ -97,6 +109,50 @@ const addImage = () => {
   if (url) {
     editor.value?.chain().focus().setImage({ src: url }).run();
   }
+};
+
+const addTable = () => {
+  editor.value?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+};
+
+const deleteTable = () => {
+  editor.value?.chain().focus().deleteTable().run();
+};
+
+const addColumnBefore = () => {
+  editor.value?.chain().focus().addColumnBefore().run();
+};
+
+const addColumnAfter = () => {
+  editor.value?.chain().focus().addColumnAfter().run();
+};
+
+const deleteColumn = () => {
+  editor.value?.chain().focus().deleteColumn().run();
+};
+
+const addRowBefore = () => {
+  editor.value?.chain().focus().addRowBefore().run();
+};
+
+const addRowAfter = () => {
+  editor.value?.chain().focus().addRowAfter().run();
+};
+
+const deleteRow = () => {
+  editor.value?.chain().focus().deleteRow().run();
+};
+
+const toggleHeaderColumn = () => {
+  editor.value?.chain().focus().toggleHeaderColumn().run();
+};
+
+const toggleHeaderRow = () => {
+  editor.value?.chain().focus().toggleHeaderRow().run();
+};
+
+const toggleHeaderCell = () => {
+  editor.value?.chain().focus().toggleHeaderCell().run();
 };
 
 onBeforeUnmount(() => {
@@ -241,6 +297,28 @@ onBeforeUnmount(() => {
           </svg>
         </button>
       </div>
+
+      <!-- Table -->
+      <div class="toolbar-group">
+        <button
+          type="button"
+          @click="addTable"
+          title="Insert Table"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M4 4h16v16H4V4zm2 2v12h12V6H6zm2 2h8v2H8V8zm0 4h8v2H8v-2zm0 4h5v2H8v-2z"/>
+          </svg>
+        </button>
+        <button
+          type="button"
+          @click="deleteTable"
+          title="Delete Table"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <EditorContent :editor="editor" />
@@ -354,5 +432,52 @@ onBeforeUnmount(() => {
 :deep(.ProseMirror a) {
   color: #3b82f6;
   text-decoration: underline;
+}
+
+/* Table Styles */
+:deep(.ProseMirror table) {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+}
+
+:deep(.ProseMirror table td),
+:deep(.ProseMirror table th) {
+  min-width: 1em;
+  border: 1px solid #e5e7eb;
+  padding: 8px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+}
+
+:deep(.ProseMirror table th) {
+  font-weight: bold;
+  text-align: left;
+  background-color: #f9fafb;
+}
+
+:deep(.ProseMirror table .selectedCell:after) {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(200, 200, 255, 0.4);
+  pointer-events: none;
+}
+
+:deep(.ProseMirror table .column-resize-handle) {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: #3b82f6;
+  pointer-events: none;
 }
 </style>
