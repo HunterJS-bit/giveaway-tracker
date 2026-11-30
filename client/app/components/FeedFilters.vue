@@ -113,7 +113,7 @@ const setSort = (event: Event) => {
           </span>
           <span class="select-copy">
             <span class="select-label">Kategorija</span>
-            <select :value="category" class="select-control" @change="setCategoryFromEvent">
+            <select :value="category" class="select-control" aria-label="Filtriraj po kategoriji" @change="setCategoryFromEvent">
               <option v-for="cat in categories" :key="cat" :value="cat">
                 {{ categoryLabel(cat) }}
               </option>
@@ -137,7 +137,7 @@ const setSort = (event: Event) => {
           </span>
           <span class="select-copy">
             <span class="select-label">Platforma</span>
-            <select :value="platform" class="select-control" @change="setPlatform">
+            <select :value="platform" class="select-control" aria-label="Filtriraj po platformi" @change="setPlatform">
               <option v-for="p in platforms" :key="p" :value="p">
                 {{ p === 'All' ? 'Sve platforme' : p }}
               </option>
@@ -160,7 +160,7 @@ const setSort = (event: Event) => {
           </span>
           <span class="select-copy">
             <span class="select-label">Sortiraj</span>
-            <select :value="sort" class="select-control" @change="setSort">
+            <select :value="sort" class="select-control" aria-label="Sortiraj nagradne igre" @change="setSort">
               <option value="endingSoon">Uskoro ističe</option>
               <option value="">Najnovije</option>
               <option value="highestValue">Najveća vrednost</option>
@@ -173,8 +173,8 @@ const setSort = (event: Event) => {
           </span>
         </label>
 
-        <button type="submit" class="btn btn-primary search-submit">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <button type="submit" class="btn btn-primary search-submit" aria-label="Pretraži nagradne igre">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
@@ -182,18 +182,19 @@ const setSort = (event: Event) => {
         </button>
       </form>
 
-      <div class="quick-categories">
-        <span class="quick-label">Popularno</span>
-        <div class="quick-list">
+      <div class="quick-categories" role="group" aria-label="Brze kategorije">
+        <span class="quick-label" id="quick-categories-label">Popularno</span>
+        <div class="quick-list" aria-labelledby="quick-categories-label">
           <button
             v-for="cat in categories"
             :key="cat"
             type="button"
             class="quick-chip"
             :class="{ active: category === cat }"
+            :aria-pressed="category === cat"
             @click="setCategory(cat)"
           >
-            <span v-if="cat !== 'All'">{{ categoryList.find(c => c.slug === cat)?.icon }}</span>
+            <span v-if="cat !== 'All'" aria-hidden="true">{{ categoryList.find(c => c.slug === cat)?.icon }}</span>
             {{ categoryLabel(cat) }}
           </button>
         </div>

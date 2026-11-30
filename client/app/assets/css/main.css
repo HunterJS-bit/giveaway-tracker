@@ -18,7 +18,7 @@
   /* Neutrals — warm, paper-like */
   --heading: #241b17;
   --body: #5a504b;
-  --text-muted: #776b64;
+  --text-muted: #5a4a42;
   --bg: #ffffff;
   --bg-soft: #fbf7f1;
   --bg-muted: #f5eee7;
@@ -86,8 +86,8 @@ html.dark {
   --lavender: #ff9e7a;
 
   --heading: #faf4ef;
-  --body: #cdc3bc;
-  --text-muted: #a1968e;
+  --body: #d4c8c0;
+  --text-muted: #b8a89e;
   --bg: #14100e;
   --bg-soft: #100c0a;
   --bg-muted: #1f1916;
@@ -167,6 +167,20 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
 }
 
 ::selection {
