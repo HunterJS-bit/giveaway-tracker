@@ -31,7 +31,14 @@ const { isFavorite, toggleFavorite } = useFavorites();
 const { registerCountdown, unregisterCountdown, getCountdown, getTimeLeft } = useCountdown();
 const { sanitizeHtml } = useSanitize();
 
-const giveaway = computed<Giveaway | null>(() => giveaways.value.find((g: Giveaway) => g.id === id) || null);
+const giveaway = computed<Giveaway | null>(() => {
+  // The feed list is intentionally compact (it omits long fields such as the
+  // HTML description and entryUrl). Detail pages should always render the
+  // full API record once it has been fetched.
+  const full = result.value as Giveaway | null;
+  if (full) return full;
+  return giveaways.value.find((g: Giveaway) => g.id === id) || null;
+});
 
 const imageError = ref(false);
 const displayImage = computed(() => {
@@ -102,9 +109,13 @@ if (fetchError.value) {
 }
 
 if (result.value) {
-  const existing = giveaways.value.find((g: Giveaway) => g.id === id);
-  if (!existing) {
+  // Replace the compact feed entry (if any) with the full record so shared
+  // components and client-side navigations see the description and links.
+  const index = giveaways.value.findIndex((g: Giveaway) => g.id === id);
+  if (index === -1) {
     giveaways.value.push(result.value as any);
+  } else {
+    giveaways.value[index] = result.value as any;
   }
 } else if (!giveaway.value) {
   throw createError({ statusCode: 404, statusMessage: 'Nije pronađeno' });
