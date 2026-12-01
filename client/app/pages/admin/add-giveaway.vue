@@ -208,6 +208,12 @@ definePageMeta({
   middleware: 'auth'
 });
 
+// Never index admin screens, even if a crawler somehow reaches them.
+useSeoMeta({
+  title: 'Dodaj nagradnu igru',
+  robots: 'noindex, nofollow',
+});
+
 const router = useRouter();
 const auth = useAuth();
 const config = useRuntimeConfig();

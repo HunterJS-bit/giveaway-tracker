@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const title = 'Politika Privatnosti - Sve Nagradne Igre';
+const title = 'Politika Privatnosti';
 const description = 'Pročitajte kako Sve Nagradne Igre štiti vašu privatnost i obrađuje vaše podatke.';
 const config = useRuntimeConfig();
 

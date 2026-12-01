@@ -80,7 +80,7 @@ setJsonLd('ld-category', () => [
   itemList(`${category.value.name} - nagradne igre`, allGiveaways.value),
 ]);
 
-// titleTemplate already appends "| Nagradne Igre Tracker" globally.
+// titleTemplate already appends "| Sve Nagradne Igre" globally.
 const seoTitle = computed(() => `${category.value.name} - Nagradne igre`);
 const seoDescription = computed(() => {
   const base = category.value?.description?.trim();
@@ -146,7 +146,7 @@ const loadMore = async () => {
           <span class="category-icon">{{ category?.icon }}</span>
           <div class="hero-copy">
             <span class="eyebrow">Kategorija</span>
-            <h1 class="category-title">{{ category?.name }}</h1>
+            <h1 class="category-title">{{ category?.name }} — nagradne igre</h1>
             <p class="category-description">{{ category?.description }}</p>
           </div>
           <div class="category-stat">
@@ -164,7 +164,7 @@ const loadMore = async () => {
           v-for="(giveaway, index) in allGiveaways"
           :key="giveaway.id"
           :giveaway="giveaway"
-          :preload="index < 4"
+          :preload="index === 0"
         />
       </div>
 

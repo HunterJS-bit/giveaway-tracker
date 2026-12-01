@@ -57,6 +57,12 @@ definePageMeta({
   middleware: 'auth'
 });
 
+// Never index admin screens, even if a crawler somehow reaches them.
+useSeoMeta({
+  title: 'Admin Dashboard',
+  robots: 'noindex, nofollow',
+});
+
 interface Submission {
   id: string;
   url: string;

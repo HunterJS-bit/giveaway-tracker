@@ -6,7 +6,8 @@ const errorMsg = ref('');
 const successMsg = ref('');
 
 useSeoMeta({
-  title: 'Zaboravljena lozinka - Sve Nagradne Igre',
+  title: 'Zaboravljena lozinka',
+  robots: 'noindex, nofollow',
 });
 
 const submitForgot = async () => {

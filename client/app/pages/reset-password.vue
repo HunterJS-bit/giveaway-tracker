@@ -10,7 +10,8 @@ const errorMsg = ref('');
 const successMsg = ref('');
 
 useSeoMeta({
-  title: 'Resetovanje lozinke - Sve Nagradne Igre',
+  title: 'Resetovanje lozinke',
+  robots: 'noindex, nofollow',
 });
 
 const submitReset = async () => {

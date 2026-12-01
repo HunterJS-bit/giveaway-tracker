@@ -20,6 +20,8 @@ interface Giveaway {
   country?: string;
   startDate?: string;
   endDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 const route = useRoute();
@@ -140,7 +142,7 @@ const seoDescription = computed(() => {
   }
   return withDeadline;
 });
-const seoImage = computed(() => currentGiveaway.value?.imageUrl || '/og-image.jpg');
+const seoImage = computed(() => currentGiveaway.value?.imageUrl || `${config.public.siteUrl}/og-image.jpg`);
 
 useSeoMeta({
   title: seoTitle,
@@ -150,6 +152,8 @@ useSeoMeta({
   ogImage: seoImage,
   ogUrl: `${config.public.siteUrl}/giveaways/${id}`,
   ogType: 'article',
+  articlePublishedTime: computed(() => currentGiveaway.value?.createdAt || undefined),
+  articleModifiedTime: computed(() => currentGiveaway.value?.updatedAt || undefined),
   twitterCard: 'summary_large_image',
   twitterTitle: seoTitle,
   twitterDescription: seoDescription,
@@ -166,26 +170,38 @@ useHead({
 });
 
 // JSON-LD structured data for SEO
-const jsonLd = computed(() => ({
-  '@context': 'https://schema.org',
-  '@type': 'Promotion',
-  name: currentGiveaway.value?.title,
-  description: currentGiveaway.value?.description,
-  image: currentGiveaway.value?.imageUrl,
-  url: `${config.public.siteUrl}/giveaways/${id}`,
-  brand: {
-    '@type': 'Brand',
-    name: currentGiveaway.value?.brand
-  },
-  offers: {
-    '@type': 'Offer',
-    price: currentGiveaway.value?.prizeValue,
-    priceCurrency: currentGiveaway.value?.currency || 'RSD',
-    availability: 'https://schema.org/InStock',
-    validFrom: currentGiveaway.value?.startDate,
-    ...(currentGiveaway.value?.endDate ? { validThrough: currentGiveaway.value.endDate } : {})
-  }
-}));
+const jsonLd = computed(() => {
+  const giveaway = currentGiveaway.value;
+  // Schema.org text fields must be plain text, not the stored Tiptap HTML.
+  const description = giveaway?.description
+    ? giveaway.description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+    : undefined;
+  const expired = giveaway?.status === 'expired'
+    || Boolean(giveaway?.endDate && new Date(giveaway.endDate).getTime() < Date.now());
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Promotion',
+    name: giveaway?.title,
+    description,
+    image: giveaway?.imageUrl,
+    url: `${config.public.siteUrl}/giveaways/${id}`,
+    ...(giveaway?.createdAt ? { datePublished: giveaway.createdAt } : {}),
+    ...(giveaway?.updatedAt ? { dateModified: giveaway.updatedAt } : {}),
+    brand: {
+      '@type': 'Brand',
+      name: giveaway?.brand
+    },
+    offers: {
+      '@type': 'Offer',
+      price: giveaway?.prizeValue,
+      priceCurrency: giveaway?.currency || 'RSD',
+      availability: expired ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+      validFrom: giveaway?.startDate,
+      ...(giveaway?.endDate ? { validThrough: giveaway.endDate } : {})
+    }
+  };
+});
 
 useHead(() => ({
   script: [

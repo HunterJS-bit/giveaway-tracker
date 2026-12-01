@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const title = 'O Nama - Sve Nagradne Igre';
+const title = 'O Nama';
 const description = 'Saznajte više o Sve Nagradne Igre platformi, našoj misiji i kako vam pomažemo da pronađete najbolje nagradne igre na Balkanu.';
 const config = useRuntimeConfig();
 

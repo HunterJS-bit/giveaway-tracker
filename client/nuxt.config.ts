@@ -36,15 +36,15 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'sr'
       },
-      title: 'Nagradne Igre Tracker',
-      titleTemplate: '%s | Nagradne Igre Tracker',
+      title: 'Nagradne igre na jednom mestu',
+      titleTemplate: '%s | Sve Nagradne Igre',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'description', content: 'Najveća baza aktivnih nagradnih igara na Balkanu.' },
         { property: 'og:type', content: 'website' },
         { property: 'og:locale', content: 'sr_RS' },
-        { property: 'og:site_name', content: 'Nagradne Igre Tracker' },
+        { property: 'og:site_name', content: 'Sve Nagradne Igre' },
         { name: 'twitter:card', content: 'summary_large_image' }
       ],
       link: [
@@ -69,7 +69,7 @@ export default defineNuxtConfig({
   ],
   site: {
     url: siteUrl,
-    name: 'Nagradne Igre Tracker'
+    name: 'Sve Nagradne Igre'
   },
   sitemap: {
     sources: [

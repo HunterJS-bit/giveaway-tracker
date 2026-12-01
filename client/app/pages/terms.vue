@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const title = 'Uslovi Korišćenja - Sve Nagradne Igre';
+const title = 'Uslovi Korišćenja';
 const description = 'Pročitajte uslove korišćenja platforme Sve Nagradne Igre pre nego što počnete da koristite naše usluge.';
 const config = useRuntimeConfig();
 

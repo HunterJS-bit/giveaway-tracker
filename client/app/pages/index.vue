@@ -39,7 +39,15 @@ const feedUrl = (query: Record<string, string>) => {
   const search = new URLSearchParams(query).toString();
   return search ? `${siteUrl}/?${search}` : `${siteUrl}/`;
 };
-const canonicalUrl = computed(() => feedUrl(feedQuery.value));
+// Filtered/search views are the same giveaway feed under a different URL.
+// Keep them out of the index (and canonicalise to the clean homepage) so they
+// don't compete with the homepage and dedicated /category/* pages. Pagination
+// without filters stays indexable with a self-referencing canonical.
+const isFiltered = computed(() => {
+  const query = feedQuery.value;
+  return Boolean(query.q || query.sort || query.category || query.platform);
+});
+const canonicalUrl = computed(() => isFiltered.value ? `${siteUrl}/` : feedUrl(feedQuery.value));
 const pageUrl = (targetPage: number) => {
   const query = { ...feedQuery.value };
   if (targetPage <= 1) delete query.page;
@@ -56,13 +64,14 @@ useSeoMeta({
   description,
   ogDescription: description,
   ogUrl: canonicalUrl,
+  robots: computed(() => isFiltered.value ? 'noindex, follow' : 'index, follow'),
 });
 
 useHead(() => ({
   link: [
     { rel: 'canonical', href: canonicalUrl.value },
-    ...(page.value > 1 ? [{ rel: 'prev', href: pageUrl(page.value - 1) }] : []),
-    ...(page.value < totalPages.value ? [{ rel: 'next', href: pageUrl(page.value + 1) }] : []),
+    ...(!isFiltered.value && page.value > 1 ? [{ rel: 'prev', href: pageUrl(page.value - 1) }] : []),
+    ...(!isFiltered.value && page.value < totalPages.value ? [{ rel: 'next', href: pageUrl(page.value + 1) }] : []),
   ],
 }));
 
@@ -103,7 +112,7 @@ const handlePageChange = async (nextPage: number) => {
 
         <h1 class="hero-title animate-fade-in-up">
           Pronađi svoju
-          <span class="text-gradient">sledeću nagradu</span>
+          <span class="text-gradient">sledeću nagradnu igru</span>
         </h1>
 
         <AnimatedSubtitle
@@ -174,7 +183,7 @@ const handlePageChange = async (nextPage: number) => {
             v-for="(giveaway, index) in giveaways"
             :key="giveaway.id"
             :giveaway="giveaway"
-            :preload="index < 4"
+            :preload="index === 0"
           />
         </div>
 

@@ -11,7 +11,7 @@ onMounted(() => {
 });
 
 useSeoMeta({
-  ogSiteName: 'Nagradne Igre Tracker',
+  ogSiteName: 'Sve Nagradne Igre',
   ogType: 'website',
   twitterCard: 'summary_large_image',
   ogImage,
@@ -25,7 +25,9 @@ useSeoMeta({
 // Self-referencing hreflang. The site has one Serbian version for RS/HR/BIH,
 // so sr-RS + x-default is accurate. Add hr-HR/bs only when real localized
 // versions exist — pointing them at the same Serbian page would be misleading.
-const pageUrl = computed(() => `${siteUrl}${route.fullPath}`);
+// Use the path (not the query) so filtered/paginated URLs don't emit duplicate
+// hreflang targets.
+const pageUrl = computed(() => `${siteUrl}${route.path}`);
 useHead(() => ({
   link: [
     { rel: 'alternate', hreflang: 'sr-RS', href: pageUrl.value },

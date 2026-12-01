@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const title = 'Politika Kolačića - Sve Nagradne Igre';
+const title = 'Politika Kolačića';
 const description = 'Saznajte koje kolačiće Sve Nagradne Igre koristi i kako možete upravljati njima u vašem pretraživaču.';
 const config = useRuntimeConfig();
 

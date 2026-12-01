@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const title = 'Kontakt - Sve Nagradne Igre';
+const title = 'Kontakt';
 const description = 'Imate pitanje, sugestiju ili želite da ostvarimo saradnju? Kontaktirajte Sve Nagradne Igre tim.';
 const config = useRuntimeConfig();
 
