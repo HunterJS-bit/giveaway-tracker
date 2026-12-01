@@ -61,7 +61,10 @@ const submitForm = async () => {
     const response = await $fetch<any>('/api/auth/login', {
       baseURL: config.public.apiBase,
       method: 'POST',
-      body: { email: email.value, password: password.value }
+      body: { email: email.value, password: password.value },
+      // The API is a different origin, so the browser only stores the
+      // Set-Cookie (HttpOnly JWT) when the request asks for credentials.
+      credentials: 'include'
     });
 
     if (response && response.token) {

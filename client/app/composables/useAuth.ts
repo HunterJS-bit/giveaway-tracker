@@ -22,6 +22,14 @@ export const useAuth = () => {
     const apiBase = config.public.apiBase || 'http://localhost:3000';
     const user = useState<User | null>('auth_user', () => null);
 
+    // Older builds stored the JWT in a JS-readable cookie on the frontend
+    // domain. Remove any leftover value; sessions now live only in the API's
+    // HttpOnly cookie.
+    if (import.meta.client) {
+        const legacyToken = useCookie<string | null>('auth_token');
+        if (legacyToken.value) legacyToken.value = null;
+    }
+
     // The JWT lives in an HttpOnly cookie set by the API, so JS cannot read it.
     // During SSR we forward the incoming cookie as a Bearer header so admin
     // routes still work on a hard reload; in the browser the cookie is sent
