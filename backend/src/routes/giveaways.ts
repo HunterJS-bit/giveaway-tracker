@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { db } from '../db';
 import { giveaways, comments } from '../db/schema';
-import { eq, desc, asc, ne, and, or, sql, count, lt, gt, isNull } from 'drizzle-orm';
+import { eq, desc, asc, ne, and, or, sql, count, lt, gt, isNull, isNotNull } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin, AuthRequest } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
+import { inferPlatform } from '../utils/slug';
+import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 
 const router = Router();
 
@@ -30,6 +32,9 @@ router.get('/', asyncHandler(async (req, res) => {
     const categoryFilter = req.query.category as string;
     const platformFilter = req.query.platform as string;
     const search = req.query.search as string;
+    const receiptsFilter = req.query.receipts as string;
+    const freeFilter = req.query.free as string;
+    const retailerFilter = req.query.retailer as string;
 
     let orderClause = [desc(giveaways.isFeatured), desc(giveaways.createdAt)];
 
@@ -47,14 +52,16 @@ router.get('/', asyncHandler(async (req, res) => {
         whereConditions.push(sql`(${giveaways.title} ILIKE ${`%${search}%`} OR ${giveaways.brand} ILIKE ${`%${search}%`})`);
     }
     if (platformFilter && platformFilter !== 'All') {
-        if (platformFilter === 'Website') {
-            whereConditions.push(sql`(${giveaways.entryUrl} NOT ILIKE '%instagram.com%' AND ${giveaways.entryUrl} NOT ILIKE '%facebook.com%' AND ${giveaways.entryUrl} NOT ILIKE '%fb.com%' AND ${giveaways.entryUrl} NOT ILIKE '%tiktok.com%')`);
-        } else {
-            const aliases = platformFilter === 'Facebook'
-                ? ['facebook.com', 'fb.com']
-                : [`${platformFilter.toLowerCase()}.com`];
-            whereConditions.push(or(...aliases.map(alias => sql`${giveaways.entryUrl} ILIKE ${`%${alias}%`}`)));
-        }
+        whereConditions.push(eq(giveaways.platform, platformFilter));
+    }
+    if (receiptsFilter === '1' || receiptsFilter === 'true') {
+        whereConditions.push(eq(giveaways.requiresReceipt, true));
+    }
+    if (freeFilter === '1' || freeFilter === 'true') {
+        whereConditions.push(eq(giveaways.isFree, true));
+    }
+    if (retailerFilter) {
+        whereConditions.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
     }
     whereConditions.push(eq(giveaways.status, 'active'));
 
@@ -119,10 +126,41 @@ router.get('/expired', asyncHandler(async (req, res) => {
     res.json({ data: expiredGiveaways, totalCount });
 }));
 
-// Get a single giveaway by ID
+// Get giveaways with an announced winner (for /dobitnici).
+// Declared before "/:id" so "winners" is not treated as an ID.
+router.get('/winners', asyncHandler(async (req, res) => {
+    const limitStr = req.query.limit as string;
+    const offsetStr = req.query.offset as string;
+
+    const combinedWhere = isNotNull(giveaways.winnerName);
+
+    const [countResult] = await db.select({ count: count() }).from(giveaways).where(combinedWhere);
+    const totalCount = countResult?.count ?? 0;
+
+    let query = db.select().from(giveaways)
+        .where(combinedWhere)
+        .$dynamic()
+        .orderBy(sql`${giveaways.winnerAnnouncedAt} DESC NULLS LAST`, desc(giveaways.endDate));
+
+    if (limitStr) {
+        const limit = parseInt(limitStr, 10);
+        if (!isNaN(limit)) query = query.limit(limit);
+    }
+    if (offsetStr) {
+        const offset = parseInt(offsetStr, 10);
+        if (!isNaN(offset)) query = query.offset(offset);
+    }
+
+    const winners = await query;
+    res.json({ data: winners, totalCount });
+}));
+
+// Get a single giveaway by ID or slug. The slug is canonical; UUID lookup is
+// kept so old /giveaways/{uuid} URLs can be resolved before a 301 redirect.
 router.get('/:id', asyncHandler(async (req, res) => {
     const { id } = req.params as { id: string };
-    const [giveaway] = await db.select().from(giveaways).where(eq(giveaways.id, id));
+    const [giveaway] = await db.select().from(giveaways)
+        .where(or(eq(giveaways.id, id), eq(giveaways.slug, id)));
 
     if (!giveaway) {
         throw new ApiError(404, 'Giveaway not found');
@@ -158,15 +196,22 @@ router.get('/:id/similar', asyncHandler(async (req, res) => {
 // Create a new giveaway (Admin or Internal)
 router.post('/', requireAdmin as any, asyncHandler(async (req, res) => {
     const data = req.body;
+    const title = data.title || data.prize || 'Nagradna igra';
+    const slug = await makeUniqueSlug(title);
 
     const giveawayData: any = {
         id: uuidv4(),
-        title: data.title,
+        slug,
+        title,
         imageUrl: data.imageUrl,
         description: data.description,
         country: data.country,
         category: data.category,
         entryUrl: data.entryUrl,
+        platform: data.platform || inferPlatform(data.entryUrl),
+        requiresReceipt: data.requiresReceipt ?? false,
+        isFree: data.isFree ?? true,
+        retailers: normalizeRetailers(data.retailers),
         isFeatured: data.isFeatured ?? false,
         isVerified: data.isVerified ?? false,
         status: data.status ?? 'active',
@@ -181,6 +226,8 @@ router.post('/', requireAdmin as any, asyncHandler(async (req, res) => {
     if (data.currency) giveawayData.currency = data.currency;
     if (data.startDate) giveawayData.startDate = new Date(data.startDate);
     if (data.endDate) giveawayData.endDate = new Date(data.endDate);
+    if (data.winnerName) giveawayData.winnerName = data.winnerName;
+    if (data.winnerAnnouncedAt) giveawayData.winnerAnnouncedAt = new Date(data.winnerAnnouncedAt);
 
     const [newGiveaway] = await db.insert(giveaways).values(giveawayData).returning();
 

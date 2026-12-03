@@ -19,6 +19,7 @@ import submissionsRoutes from './routes/submissions';
 import adminRoutes from './routes/admin';
 import uploadRoutes from './routes/upload';
 import contactRoutes from './routes/contact';
+import { runSeoBackfill } from './utils/backfill';
 
 dotenv.config();
 
@@ -99,10 +100,12 @@ if (!fs.existsSync(uploadsDir)) {
 // Serve static files for uploads
 app.use('/uploads', express.static(uploadsDir));
 
-// Rate Limiting: 100 requests per 15 minutes for general API
+// Rate Limiting: general API requests. Nuxt SSR fans every page view out to
+// several backend calls from a single server IP, so the default has to leave
+// room for normal traffic. Override with API_RATE_LIMIT_MAX when needed.
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: Number(process.env.API_RATE_LIMIT_MAX) || 1000,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests, please try again later.' }
@@ -126,17 +129,30 @@ app.use('/', (req, res) => {
 // Centralized error-handling middleware (must be registered AFTER all routes)
 app.use(errorHandler);
 
-// Start server
-const server = app.listen(port, () => {
-    loggerInstance.info(`Server is running on port ${port}`);
-});
+// Start server. The SEO backfill is idempotent and must finish before the
+// first request so legacy giveaways already have slugs when crawlers arrive.
+let server: ReturnType<typeof app.listen> | undefined;
+
+const startServer = async () => {
+    try {
+        await runSeoBackfill();
+    } catch (err) {
+        loggerInstance.error({ err }, 'SEO backfill failed');
+    }
+
+    server = app.listen(port, () => {
+        loggerInstance.info(`Server is running on port ${port}`);
+    });
+};
+
+void startServer();
 
 // Graceful shutdown
 const gracefulShutdown = async (signal: string) => {
     loggerInstance.info(`${signal} received — shutting down gracefully...`);
 
     // Stop accepting new connections
-    server.close(() => {
+    server?.close(() => {
         loggerInstance.info('HTTP server closed');
     });
 

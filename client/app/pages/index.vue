@@ -5,8 +5,6 @@ const {
   isLoading,
   totalCount,
   page,
-  totalPages,
-  limit,
   feedQuery,
   applyRouteQuery,
   fetchGiveaways,
@@ -35,25 +33,15 @@ watch(() => route.query, async (query) => {
 });
 
 const siteUrl = (config.public.siteUrl || '').replace(/\/+$/, '');
-const feedUrl = (query: Record<string, string>) => {
-  const search = new URLSearchParams(query).toString();
-  return search ? `${siteUrl}/?${search}` : `${siteUrl}/`;
-};
-// Filtered/search views are the same giveaway feed under a different URL.
+// Filtered/search views are the same homepage feed under a different URL.
 // Keep them out of the index (and canonicalise to the clean homepage) so they
-// don't compete with the homepage and dedicated /category/* pages. Pagination
-// without filters stays indexable with a self-referencing canonical.
+// don't compete with the homepage and the dedicated archive/category hubs.
+// Homepage pagination was removed in favour of /nagradne-igre/page/N.
 const isFiltered = computed(() => {
   const query = feedQuery.value;
   return Boolean(query.q || query.sort || query.category || query.platform);
 });
-const canonicalUrl = computed(() => isFiltered.value ? `${siteUrl}/` : feedUrl(feedQuery.value));
-const pageUrl = (targetPage: number) => {
-  const query = { ...feedQuery.value };
-  if (targetPage <= 1) delete query.page;
-  else query.page = String(targetPage);
-  return feedUrl(query);
-};
+const canonicalUrl = `${siteUrl}/`;
 
 const title = 'Najveća baza nagradnih igara';
 const description = 'Sve nagradne igre na jednom mestu u Srbiji, Hrvatskoj i BIH. Pronađi, učestvuj i osvoji vredne nagrade!';
@@ -69,9 +57,7 @@ useSeoMeta({
 
 useHead(() => ({
   link: [
-    { rel: 'canonical', href: canonicalUrl.value },
-    ...(!isFiltered.value && page.value > 1 ? [{ rel: 'prev', href: pageUrl(page.value - 1) }] : []),
-    ...(!isFiltered.value && page.value < totalPages.value ? [{ rel: 'next', href: pageUrl(page.value + 1) }] : []),
+    { rel: 'canonical', href: canonicalUrl },
   ],
 }));
 
@@ -81,16 +67,6 @@ setJsonLd('ld-home-giveaways', () => itemList('Aktivne nagradne igre', giveaways
 
 const statCount = computed(() => (totalCount.value > 0 ? totalCount.value : giveaways.value.length));
 const statCategories = computed(() => categories.value.length || 8);
-
-const handlePageChange = async (nextPage: number) => {
-  await fetchGiveaways(nextPage);
-
-  if (process.client) {
-    nextTick(() => {
-      document.getElementById('giveaways')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }
-};
 </script>
 
 <template>
@@ -173,7 +149,6 @@ const handlePageChange = async (nextPage: number) => {
             <span>ukupno</span>
           </div>
         </div>
-
         <div v-if="isLoading && giveaways.length === 0" class="giveaways-grid">
           <SkeletonCard v-for="i in 6" :key="i" />
         </div>
@@ -199,15 +174,14 @@ const handlePageChange = async (nextPage: number) => {
           <p>Učitavanje nagradnih igara...</p>
         </div>
 
-        <PaginationControls
-          v-if="giveaways.length > 0"
-          :page="page"
-          :total-pages="totalPages"
-          :total-items="totalCount"
-          :page-size="limit"
-          :loading="isLoading"
-          @change="handlePageChange"
-        />
+        <div v-if="giveaways.length > 0" class="feed-archive-cta">
+          <NuxtLink to="/nagradne-igre" class="btn btn-outline btn-lg">
+            Pogledaj sve nagradne igre
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </NuxtLink>
+        </div>
       </div>
     </section>
 
@@ -481,6 +455,12 @@ html.dark .hero-grid-pattern {
 .feed-count span {
   font-size: 12.5px;
   color: var(--text-muted);
+}
+
+.feed-archive-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 42px;
 }
 
 .giveaways-grid {

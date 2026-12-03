@@ -5,6 +5,11 @@ interface Props {
   totalItems?: number;
   pageSize?: number;
   loading?: boolean;
+  /**
+   * When provided, page numbers render as real links (for SSR/indexable
+   * archive URLs) instead of client-side buttons.
+   */
+  hrefFor?: (page: number) => string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -57,40 +62,77 @@ const go = (target: number) => {
     </p>
 
     <div v-if="totalPages > 1" class="pagination-controls">
-      <button
-        type="button"
-        class="page-btn page-arrow"
-        :disabled="page <= 1 || loading"
-        aria-label="Prethodna strana"
-        @click="go(page - 1)"
-      >
-        ‹
-      </button>
-
-      <template v-for="(item, index) in pages" :key="`${item}-${index}`">
-        <span v-if="item === 0" class="page-ellipsis" aria-hidden="true">…</span>
-        <button
-          v-else
-          type="button"
-          class="page-btn"
-          :class="{ active: item === page }"
-          :aria-current="item === page ? 'page' : undefined"
-          :disabled="loading"
-          @click="go(item)"
+      <template v-if="hrefFor">
+        <NuxtLink
+          v-if="page > 1"
+          :to="hrefFor(page - 1)"
+          class="page-btn page-arrow"
+          aria-label="Prethodna strana"
         >
-          {{ item }}
-        </button>
+          ‹
+        </NuxtLink>
+        <span v-else class="page-btn page-arrow is-disabled" aria-hidden="true">‹</span>
+
+        <template v-for="(item, index) in pages" :key="`link-${item}-${index}`">
+          <span v-if="item === 0" class="page-ellipsis" aria-hidden="true">…</span>
+          <NuxtLink
+            v-else
+            :to="hrefFor(item)"
+            class="page-btn"
+            :class="{ active: item === page }"
+            :aria-current="item === page ? 'page' : undefined"
+          >
+            {{ item }}
+          </NuxtLink>
+        </template>
+
+        <NuxtLink
+          v-if="page < totalPages"
+          :to="hrefFor(page + 1)"
+          class="page-btn page-arrow"
+          aria-label="Sledeća strana"
+        >
+          ›
+        </NuxtLink>
+        <span v-else class="page-btn page-arrow is-disabled" aria-hidden="true">›</span>
       </template>
 
-      <button
-        type="button"
-        class="page-btn page-arrow"
-        :disabled="page >= totalPages || loading"
-        aria-label="Sledeća strana"
-        @click="go(page + 1)"
-      >
-        ›
-      </button>
+      <template v-else>
+        <button
+          type="button"
+          class="page-btn page-arrow"
+          :disabled="page <= 1 || loading"
+          aria-label="Prethodna strana"
+          @click="go(page - 1)"
+        >
+          ‹
+        </button>
+
+        <template v-for="(item, index) in pages" :key="`${item}-${index}`">
+          <span v-if="item === 0" class="page-ellipsis" aria-hidden="true">…</span>
+          <button
+            v-else
+            type="button"
+            class="page-btn"
+            :class="{ active: item === page }"
+            :aria-current="item === page ? 'page' : undefined"
+            :disabled="loading"
+            @click="go(item)"
+          >
+            {{ item }}
+          </button>
+        </template>
+
+        <button
+          type="button"
+          class="page-btn page-arrow"
+          :disabled="page >= totalPages || loading"
+          aria-label="Sledeća strana"
+          @click="go(page + 1)"
+        >
+          ›
+        </button>
+      </template>
     </div>
   </nav>
 </template>
@@ -154,9 +196,11 @@ const go = (target: number) => {
   box-shadow: 0 8px 18px rgba(214, 65, 35, 0.24);
 }
 
-.page-btn:disabled {
+.page-btn:disabled,
+.page-btn.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 .page-arrow {

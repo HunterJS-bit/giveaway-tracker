@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Category } from '~/composables/useCategories';
+import { categoryPath } from '~/utils/categories';
 
 const { categories, fetchCategories } = useCategories();
 
@@ -26,7 +27,7 @@ const positionLabel = (count?: number) => {
           <h2 id="categories-heading" class="section-title">Pretraži po kategorijama</h2>
           <p class="section-subtitle">Pronađi tačno onu vrstu nagradne igre koja te zanima — od tehnologije do putovanja.</p>
         </div>
-        <NuxtLink to="/#giveaways" class="btn btn-outline browse-all">
+        <NuxtLink to="/nagradne-igre" class="btn btn-outline browse-all">
           Pogledaj sve
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" />
@@ -38,7 +39,7 @@ const positionLabel = (count?: number) => {
         <NuxtLink
           v-for="(cat, index) in categories"
           :key="cat.slug"
-          :to="`/category/${cat.slug}`"
+          :to="categoryPath(cat.slug)"
           class="category-card"
           :style="{ '--cat-color': cat.color, animationDelay: `${index * 45}ms` }"
         >

@@ -6,6 +6,9 @@ import { requireAdmin } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
+import { canonicalCategorySlug } from '../utils/categories';
+import { inferPlatform } from '../utils/slug';
+import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 
 const router = Router();
 
@@ -42,6 +45,12 @@ const CreateGiveawaySchema = z.object({
     endDate: optionalDate,
     isFeatured: z.boolean().default(false),
     isVerified: z.boolean().default(false),
+    platform: optionalText(30, 'Website'),
+    requiresReceipt: z.boolean().default(false),
+    isFree: z.boolean().default(true),
+    retailers: z.union([z.array(z.string()), z.string()]).optional(),
+    winnerName: optionalText(150),
+    winnerAnnouncedAt: optionalDate,
 });
 
 // Giveaways are linked to categories by their slug (e.g. "Tech"), because
@@ -59,8 +68,9 @@ const resolveCategorySlug = async (input: string): Promise<string> => {
             sql`lower(${categories.name}) = lower(${value})`,
         ));
 
-    // Unknown category: keep the value as-is so nothing is silently dropped.
-    return match?.slug ?? value;
+    // Unknown category: map legacy English/alias values, otherwise keep the
+    // value as-is so nothing is silently dropped.
+    return match?.slug ?? canonicalCategorySlug(value);
 };
 
 router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => {
@@ -84,9 +94,11 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
     const category = await resolveCategorySlug(validated.category);
 
     const id = uuidv4();
+    const slug = await makeUniqueSlug(title);
 
     const [newGiveaway] = await db.insert(giveaways).values({
         id,
+        slug,
         title,
         brand: validated.brand,
         brandLogoUrl: validated.brandLogoUrl,
@@ -98,6 +110,12 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
         country: validated.country,
         category,
         entryUrl: validated.entryUrl,
+        platform: validated.platform || inferPlatform(validated.entryUrl),
+        requiresReceipt: validated.requiresReceipt,
+        isFree: validated.isFree,
+        retailers: normalizeRetailers(validated.retailers),
+        winnerName: validated.winnerName,
+        winnerAnnouncedAt: validated.winnerAnnouncedAt,
         startDate,
         endDate,
         isFeatured: validated.isFeatured,

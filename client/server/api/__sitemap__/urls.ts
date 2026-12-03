@@ -2,18 +2,38 @@ import type { SitemapUrlInput } from '#sitemap/types'
 
 interface Giveaway {
   id: string
+  slug?: string
   createdAt?: string
   updatedAt?: string
+  platform?: string | null
+  requiresReceipt?: boolean | null
+  isFree?: boolean | null
+  retailers?: string[] | null
 }
 
 interface Category {
   slug: string
+  giveawayCount?: number
 }
 
 // Keep each API request bounded; the loop below walks all pages so large feeds
 // are still represented in the sitemap.
 const PAGE_SIZE = 100
 const MAX_PAGES = 1000
+const ARCHIVE_PAGE_SIZE = 12
+// GiveawayArchivePage and FilteredGiveawayPage both render 24 items per page.
+const FILTER_PAGE_SIZE = 24
+
+// The first value is the public URL slug; the second is the value stored in
+// the database. Keep them separate: the database uses display names such as
+// "Instagram" while the URL slug is lowercase.
+const PLATFORMS = [
+  { slug: 'instagram', platform: 'Instagram' },
+  { slug: 'facebook', platform: 'Facebook' },
+  { slug: 'tiktok', platform: 'TikTok' },
+  { slug: 'website', platform: 'Website' },
+]
+const RETAILERS = ['lidl', 'maxi', 'idea', 'roda', 'dm', 'lilly']
 
 const toLastmod = (value?: string): string | undefined => {
   if (!value) return undefined
@@ -49,20 +69,79 @@ export default defineSitemapEventHandler(async () => {
   const config = useRuntimeConfig()
   const apiBase = config.apiBase || config.public.apiBase || 'http://localhost:3000'
 
+  const countWinners = () =>
+    $fetch<{ totalCount?: number }>(`${apiBase}/api/giveaways/winners`, {
+      query: { limit: 1 },
+    })
+      .then(response => response?.totalCount ?? 0)
+      .catch(() => 0)
+
   try {
-    const [giveaways, categories] = await Promise.all([
+    const [giveaways, categories, winnerCount] = await Promise.all([
       fetchAllGiveaways(apiBase),
       $fetch<Category[]>(`${apiBase}/api/categories`),
+      countWinners(),
     ])
 
+    // /api/giveaways only returns active giveaways, which is exactly the set
+    // the archive and every filter hub display. Deriving the counts locally
+    // keeps sitemap generation to a handful of API calls instead of one extra
+    // request per hub (which also keeps us clear of the backend rate limiter).
+    const archiveCount = giveaways.length
+    const receiptCount = giveaways.filter(giveaway => giveaway.requiresReceipt).length
+    const freeCount = giveaways.filter(giveaway => giveaway.isFree).length
+    const platformCounts = PLATFORMS.map(({ platform }) =>
+      giveaways.filter(giveaway => giveaway.platform === platform).length,
+    )
+    const retailerCounts = RETAILERS.map(retailer =>
+      giveaways.filter(giveaway =>
+        Array.isArray(giveaway.retailers) && giveaway.retailers.includes(retailer),
+      ).length,
+    )
+
     const urls: SitemapUrlInput[] = [
+      { loc: '/', changefreq: 'daily', priority: 1 },
+      { loc: '/nagradne-igre', changefreq: 'daily', priority: 0.9 },
       { loc: '/expired', changefreq: 'daily', priority: 0.6 },
+      { loc: '/submit', changefreq: 'monthly', priority: 0.5 },
+      { loc: '/about', changefreq: 'monthly', priority: 0.4 },
+      { loc: '/contact', changefreq: 'monthly', priority: 0.4 },
+      { loc: '/terms', changefreq: 'yearly', priority: 0.3 },
+      { loc: '/privacy', changefreq: 'yearly', priority: 0.3 },
+      { loc: '/cookie-policy', changefreq: 'yearly', priority: 0.3 },
     ]
 
-    for (const giveaway of giveaways) {
-      if (!giveaway?.id) continue
+    // Only add a hub (and its indexable pagination) when it actually has
+    // inventory, so Google is never offered empty result pages.
+    const addHub = (
+      basePath: string,
+      count: number,
+      changefreq: SitemapUrlInput['changefreq'],
+      priority: number,
+    ) => {
+      if (count <= 0) return
+      urls.push({ loc: basePath, changefreq, priority })
+      const pages = Math.ceil(count / FILTER_PAGE_SIZE)
+      for (let page = 2; page <= pages; page += 1) {
+        urls.push({ loc: `${basePath}/page/${page}`, changefreq, priority })
+      }
+    }
+
+    // Real archive pagination is indexable, so expose every page.
+    const archivePages = Math.max(1, Math.ceil(archiveCount / ARCHIVE_PAGE_SIZE))
+    for (let page = 2; page <= archivePages; page += 1) {
       urls.push({
-        loc: `/giveaways/${giveaway.id}`,
+        loc: `/nagradne-igre/page/${page}`,
+        changefreq: 'daily',
+        priority: 0.6,
+      })
+    }
+
+    for (const giveaway of giveaways) {
+      const key = giveaway?.slug || giveaway?.id
+      if (!key) continue
+      urls.push({
+        loc: `/nagradne-igre/${key}`,
         lastmod: toLastmod(giveaway.updatedAt || giveaway.createdAt),
         changefreq: 'weekly',
         priority: 0.8,
@@ -72,18 +151,43 @@ export default defineSitemapEventHandler(async () => {
     if (Array.isArray(categories)) {
       for (const category of categories) {
         if (!category?.slug) continue
+        // Empty category pages are still useful navigation, but hubs without
+        // inventory should not be offered to crawlers.
+        if ((category.giveawayCount ?? 0) <= 0) continue
         urls.push({
-          loc: `/category/${category.slug}`,
+          loc: `/kategorija/${category.slug}`,
           changefreq: 'weekly',
           priority: 0.7,
         })
       }
     }
 
+    if (receiptCount > 0) {
+      addHub('/nagradne-igre-sa-fiskalnim-racunima', receiptCount, 'daily', 0.7)
+    }
+    if (freeCount > 0) {
+      addHub('/besplatne-nagradne-igre', freeCount, 'daily', 0.7)
+    }
+    if (winnerCount > 0) {
+      addHub('/dobitnici', winnerCount, 'weekly', 0.7)
+    }
+
+    PLATFORMS.forEach(({ slug, platform }, index) => {
+      addHub(`/nagradne-igre/${slug}`, platformCounts[index] ?? 0, 'daily', 0.6)
+    })
+
+    RETAILERS.forEach((retailer, index) => {
+      addHub(`/trgovinski-lanci/${retailer}`, retailerCounts[index] ?? 0, 'daily', 0.6)
+    })
+
     return urls
   } catch (error) {
     console.error('Error generating sitemap URLs', error)
     // Keep the module source alive even if the API is briefly unavailable.
-    return [{ loc: '/expired', changefreq: 'daily', priority: 0.6 }]
+    return [
+      { loc: '/', changefreq: 'daily', priority: 1 },
+      { loc: '/nagradne-igre', changefreq: 'daily', priority: 0.9 },
+      { loc: '/expired', changefreq: 'daily', priority: 0.6 },
+    ]
   }
 })

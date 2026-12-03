@@ -60,6 +60,7 @@ const isSameQuery = (current: FeedQuery, next: Record<string, string>): boolean 
  */
 const compactGiveaway = (g: any) => ({
     id: g.id,
+    slug: g.slug,
     title: g.title,
     imageUrl: g.imageUrl,
     category: g.category,
@@ -72,6 +73,12 @@ const compactGiveaway = (g: any) => ({
     isFeatured: g.isFeatured,
     isVerified: g.isVerified,
     status: g.status,
+    platform: g.platform,
+    requiresReceipt: g.requiresReceipt,
+    isFree: g.isFree,
+    retailers: g.retailers,
+    winnerName: g.winnerName,
+    winnerAnnouncedAt: g.winnerAnnouncedAt,
 });
 
 export const useGiveaways = () => {

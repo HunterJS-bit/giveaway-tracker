@@ -1,5 +1,6 @@
 interface GiveawayForSchema {
   id: string
+  slug?: string
   title?: string
   imageUrl?: string
   brand?: string
@@ -94,7 +95,7 @@ export const useStructuredData = () => {
     itemListElement: giveaways.map((giveaway, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      url: `${siteUrl.value}/giveaways/${giveaway.id}`,
+      url: `${siteUrl.value}/nagradne-igre/${giveaway.slug || giveaway.id}`,
       ...(giveaway.title ? { name: giveaway.title } : {}),
     })),
   })

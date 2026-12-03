@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
-import { getCategoryLabel } from '~/utils/categories';
+import { categoryPath, getCategoryLabel } from '~/utils/categories';
 
 interface Giveaway {
   id: string;
+  slug?: string;
   title: string;
   description?: string;
   imageUrl: string;
   entryUrl: string;
   category: string;
   brand: string;
-  prizeValue: string;
+  prize?: string;
+  prizeValue?: string;
   formattedPrizeValue?: string;
   currency: string;
   status: string;
@@ -18,6 +20,12 @@ interface Giveaway {
   isFeatured?: boolean;
   isVerified?: boolean;
   country?: string;
+  platform?: string;
+  requiresReceipt?: boolean;
+  isFree?: boolean;
+  retailers?: string[];
+  winnerName?: string | null;
+  winnerAnnouncedAt?: string | null;
   startDate?: string;
   endDate?: string | null;
   createdAt?: string;
@@ -25,7 +33,7 @@ interface Giveaway {
 }
 
 const route = useRoute();
-const id = route.params.id as string;
+const routeParam = route.params.slug as string;
 const config = useRuntimeConfig();
 const { giveaways } = useGiveaways();
 const { categories } = useCategories();
@@ -39,8 +47,14 @@ const giveaway = computed<Giveaway | null>(() => {
   // full API record once it has been fetched.
   const full = result.value as Giveaway | null;
   if (full) return full;
-  return giveaways.value.find((g: Giveaway) => g.id === id) || null;
+  return giveaways.value.find((g: Giveaway) => g.slug === routeParam || g.id === routeParam) || null;
 });
+
+// Real UUIDs are still used by favourites, comments and countdown timers.
+// The URL slug is only the public identifier.
+const giveawayId = computed(() => (result.value as Giveaway | null)?.id || giveaway.value?.id || routeParam);
+const canonicalSlug = computed(() => (result.value as Giveaway | null)?.slug || (giveaway.value as Giveaway | null)?.slug || routeParam);
+const canonicalPath = computed(() => `/nagradne-igre/${canonicalSlug.value}`);
 
 const imageError = ref(false);
 const displayImage = computed(() => {
@@ -89,8 +103,8 @@ const shareGiveaway = async () => {
 };
 
 const { data: result, error: fetchError } = await useAsyncData(
-  `giveaway-${id}`,
-  () => $fetch(`${config.public.apiBase}/api/giveaways/${id}`),
+  `giveaway-${routeParam}`,
+  () => $fetch(`${config.public.apiBase}/api/giveaways/${routeParam}`),
   {
     getCachedData(key, nuxtApp) {
       // Reuse the full SSR result during hydration only. Never fall back to
@@ -110,27 +124,49 @@ if (fetchError.value) {
   });
 }
 
+// If an old UUID (or a slug with a different casing) is requested, send a
+// permanent redirect to the canonical slug URL.
+if (result.value?.slug && result.value.slug !== routeParam) {
+  await navigateTo(`/nagradne-igre/${result.value.slug}`, { redirectCode: 301 });
+}
+
 if (result.value) {
   // Replace the compact feed entry (if any) with the full record so shared
   // components and client-side navigations see the description and links.
-  const index = giveaways.value.findIndex((g: Giveaway) => g.id === id);
+  const full = result.value as Giveaway;
+  const index = giveaways.value.findIndex((g: Giveaway) => g.id === full.id);
   if (index === -1) {
-    giveaways.value.push(result.value as any);
+    giveaways.value.push(full as any);
   } else {
-    giveaways.value[index] = result.value as any;
+    giveaways.value[index] = full as any;
   }
 } else if (!giveaway.value) {
   throw createError({ statusCode: 404, statusMessage: 'Nije pronađeno' });
 }
 
 // Dynamic SEO meta tags
+const siteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
 const currentGiveaway = computed<Giveaway | null>(() => (result.value as Giveaway) || giveaway.value);
-const seoTitle = computed(() => `${currentGiveaway.value?.title || 'Nagradna igra'} - Osvoji ${currentGiveaway.value?.formattedPrizeValue || currentGiveaway.value?.prizeValue || 'nagradu'}`);
+const prizeLabel = computed(() =>
+  currentGiveaway.value?.formattedPrizeValue
+  || currentGiveaway.value?.prizeValue
+  || currentGiveaway.value?.prize
+  || '',
+);
+const seoTitle = computed(() => {
+  const giveawayData = currentGiveaway.value;
+  if (!giveawayData) return 'Nagradna igra';
+  return prizeLabel.value
+    ? `${giveawayData.title} - Osvoji ${prizeLabel.value}`
+    : `${giveawayData.title} - Nagradna igra`;
+});
 const seoDescription = computed(() => {
   const giveawayData = currentGiveaway.value;
   if (!giveawayData) return 'Pogledajte detalje ove nagradne igre.';
 
-  const base = `Učestvuj u nagradnoj igri i osvoji ${giveawayData.formattedPrizeValue || giveawayData.prizeValue} od ${giveawayData.brand}.`;
+  const prize = prizeLabel.value ? ` i osvoji ${prizeLabel.value}` : '';
+  const brand = giveawayData.brand ? ` od ${giveawayData.brand}` : '';
+  const base = `Učestvuj u nagradnoj igri${prize}${brand}.`;
   const withDeadline = giveawayData.endDate
     ? `${base} Završava se: ${new Date(giveawayData.endDate).toLocaleDateString('sr-RS')}.`
     : base;
@@ -142,7 +178,7 @@ const seoDescription = computed(() => {
   }
   return withDeadline;
 });
-const seoImage = computed(() => currentGiveaway.value?.imageUrl || `${config.public.siteUrl}/og-image.jpg`);
+const seoImage = computed(() => currentGiveaway.value?.imageUrl || `${siteUrl}/og-image.jpg`);
 
 useSeoMeta({
   title: seoTitle,
@@ -150,7 +186,7 @@ useSeoMeta({
   description: seoDescription,
   ogDescription: seoDescription,
   ogImage: seoImage,
-  ogUrl: `${config.public.siteUrl}/giveaways/${id}`,
+  ogUrl: computed(() => `${siteUrl}${canonicalPath.value}`),
   ogType: 'article',
   articlePublishedTime: computed(() => currentGiveaway.value?.createdAt || undefined),
   articleModifiedTime: computed(() => currentGiveaway.value?.updatedAt || undefined),
@@ -160,14 +196,14 @@ useSeoMeta({
   twitterImage: seoImage,
 });
 
-useHead({
+useHead(() => ({
   link: [
     {
       rel: 'canonical',
-      href: `${config.public.siteUrl}/giveaways/${id}`
+      href: `${siteUrl}${canonicalPath.value}`
     }
   ]
-});
+}));
 
 // JSON-LD structured data for SEO
 const jsonLd = computed(() => {
@@ -185,7 +221,7 @@ const jsonLd = computed(() => {
     name: giveaway?.title,
     description,
     image: giveaway?.imageUrl,
-    url: `${config.public.siteUrl}/giveaways/${id}`,
+    url: `${siteUrl}${canonicalPath.value}`,
     ...(giveaway?.createdAt ? { datePublished: giveaway.createdAt } : {}),
     ...(giveaway?.updatedAt ? { dateModified: giveaway.updatedAt } : {}),
     brand: {
@@ -213,14 +249,14 @@ useHead(() => ({
 }));
 
 const { data: similarData } = await useAsyncData(
-  `similar-${id}`,
-  () => $fetch<Giveaway[]>(`${config.public.apiBase}/api/giveaways/${id}/similar`)
+  `similar-${giveawayId.value}`,
+  () => $fetch<Giveaway[]>(`${config.public.apiBase}/api/giveaways/${giveawayId.value}/similar`)
 );
 const similarGiveaways = computed(() => similarData.value || []);
 
 const timeLeft = computed(() => {
   if (!giveaway.value) return '';
-  return getCountdown(id) || getTimeLeft(giveaway.value.endDate);
+  return getCountdown(giveawayId.value) || getTimeLeft(giveaway.value.endDate);
 });
 
 const isExpired = computed(() => {
@@ -246,29 +282,31 @@ const formattedEndDate = computed(() => {
 
 onMounted(() => {
   if (giveaway.value) {
-    registerCountdown(id, giveaway.value.endDate);
+    registerCountdown(giveawayId.value, giveaway.value.endDate);
   }
 });
 
 watch(
   () => giveaway.value?.endDate,
   (endDate) => {
-    if (endDate) registerCountdown(id, endDate);
+    if (endDate) registerCountdown(giveawayId.value, endDate);
   }
 );
 
 onUnmounted(() => {
-  unregisterCountdown(id);
+  unregisterCountdown(giveawayId.value);
 });
 
-// The stored value is a slug (e.g. "Tech") — always show the Serbian name.
+// The stored value is a canonical Serbian slug — always show the Serbian name.
 const categoryLabel = computed(() => getCategoryLabel(giveaway.value?.category, categories.value));
+const categoryUrl = computed(() => categoryPath(giveaway.value?.category));
 
 // Breadcrumb schema mirrors the breadcrumb shown above the detail content.
 const { setJsonLd, breadcrumbs } = useStructuredData();
 setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
   { name: 'Početna', url: '/' },
-  { name: categoryLabel.value || 'Kategorija', url: `/category/${currentGiveaway.value?.category || ''}` },
+  { name: 'Nagradne igre', url: '/nagradne-igre' },
+  { name: categoryLabel.value || 'Kategorija', url: categoryUrl.value },
   { name: currentGiveaway.value?.title || 'Nagradna igra' },
 ]));
 </script>
@@ -283,7 +321,11 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
-          <NuxtLink :to="`/category/${giveaway.category}`">{{ categoryLabel }}</NuxtLink>
+          <NuxtLink to="/nagradne-igre">Nagradne igre</NuxtLink>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+          <NuxtLink :to="categoryUrl">{{ categoryLabel }}</NuxtLink>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
@@ -405,16 +447,16 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
               <button
                 type="button"
                 class="btn btn-outline favorite-toggle"
-                :class="{ active: isFavorite(id) }"
-                @click="toggleFavorite(id)"
+                :class="{ active: isFavorite(giveawayId) }"
+                @click="toggleFavorite(giveawayId)"
               >
-                <svg v-if="isFavorite(id)" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <svg v-if="isFavorite(giveawayId)" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12 21s-7.5-4.6-9.7-9.2C.6 8.4 2.5 4.8 6.1 4.1c2-.4 4 .5 5.9 3 1.9-2.5 3.9-3.4 5.9-3 3.6.7 5.5 4.3 3.8 7.7C19.5 16.4 12 21 12 21Z" />
                 </svg>
                 <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 21s-7.5-4.6-9.7-9.2C.6 8.4 2.5 4.8 6.1 4.1c2-.4 4 .5 5.9 3 1.9-2.5 3.9-3.4 5.9-3 3.6.7 5.5 4.3 3.8 7.7C19.5 16.4 12 21 12 21Z" />
                 </svg>
-                {{ isFavorite(id) ? 'Sačuvano' : 'Sačuvaj' }}
+                {{ isFavorite(giveawayId) ? 'Sačuvano' : 'Sačuvaj' }}
               </button>
             </div>
 
@@ -466,7 +508,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
             </section>
 
             <div class="reveal" style="--delay: 0.3s">
-              <CommentSection :giveaway-id="id" />
+              <CommentSection :giveaway-id="giveawayId" />
             </div>
           </div>
 
@@ -476,7 +518,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
               <ul class="info-list">
                 <li>
                   <span>Kategorija</span>
-                  <NuxtLink :to="`/category/${giveaway.category}`" class="info-link">{{ categoryLabel }}</NuxtLink>
+                  <NuxtLink :to="categoryUrl" class="info-link">{{ categoryLabel }}</NuxtLink>
                 </li>
                 <li>
                   <span>Organizator</span>
@@ -524,11 +566,11 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
                 <button
                   type="button"
                   class="sidebar-icon-btn"
-                  :class="{ active: isFavorite(id) }"
-                  :aria-label="isFavorite(id) ? 'Ukloni iz omiljenih' : 'Dodaj u omiljene'"
-                  @click="toggleFavorite(id)"
+                  :class="{ active: isFavorite(giveawayId) }"
+                  :aria-label="isFavorite(giveawayId) ? 'Ukloni iz omiljenih' : 'Dodaj u omiljene'"
+                  @click="toggleFavorite(giveawayId)"
                 >
-                  <svg width="17" height="17" viewBox="0 0 24 24" :fill="isFavorite(id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" :fill="isFavorite(giveawayId) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 21s-7.5-4.6-9.7-9.2C.6 8.4 2.5 4.8 6.1 4.1c2-.4 4 .5 5.9 3 1.9-2.5 3.9-3.4 5.9-3 3.6.7 5.5 4.3 3.8 7.7C19.5 16.4 12 21 12 21Z" />
                   </svg>
                 </button>
@@ -544,7 +586,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
               <span class="eyebrow">Još prilika</span>
               <h2 class="section-title">Slične nagradne igre</h2>
             </div>
-            <NuxtLink :to="`/category/${giveaway.category}`" class="btn btn-outline">
+            <NuxtLink :to="categoryUrl" class="btn btn-outline">
               Sve u kategoriji
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5 12h14M13 6l6 6-6 6" />

@@ -5,16 +5,19 @@ import path from 'path';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import logger from './utils/logger';
+import { canonicalCategorySlug } from './utils/categories';
+import { inferPlatform } from './utils/slug';
+import { makeUniqueSlug, normalizeRetailers } from './utils/giveaway';
 
 const DEFAULT_CATEGORIES = [
-    { slug: 'Tech', name: 'Tehnologija', description: 'Giveaways sa tech uređajima i gadgetima.', icon: '💻', color: '#3498db' },
-    { slug: 'Beauty', name: 'Lepota', description: 'Kozmetika, parfemi i beauty proizvodi.', icon: '💄', color: '#8e44ad' },
-    { slug: 'Cars', name: 'Automobili', description: 'Automobilski dodaci, testovi i nagradne igre.', icon: '🚗', color: '#1abc9c' },
-    { slug: 'Travel', name: 'Putovanja', description: 'Osvoji putovanje, hotel ili avionske karte.', icon: '✈️', color: '#f1c40f' },
-    { slug: 'Food', name: 'Hrana i Piće', description: 'Restorani, dostava i food giveaways.', icon: '🍕', color: '#e67e22' },
-    { slug: 'Gaming', name: 'Gaming', description: 'Igrice, konzole i gaming oprema.', icon: '🎮', color: '#e74c3c' },
-    { slug: 'Fashion', name: 'Moda', description: 'Garderoba, obuća i modni dodaci.', icon: '👗', color: '#a0ce4e' },
-    { slug: 'Home', name: 'Dom i Bašta', description: 'Nameštaj, dekor i kućanski aparati.', icon: '🏠', color: '#34495e' },
+    { slug: 'tehnologija', name: 'Tehnologija', description: 'Giveaways sa tech uređajima i gadgetima.', icon: '💻', color: '#3498db' },
+    { slug: 'lepota', name: 'Lepota', description: 'Kozmetika, parfemi i beauty proizvodi.', icon: '💄', color: '#8e44ad' },
+    { slug: 'automobili', name: 'Automobili', description: 'Automobilski dodaci, testovi i nagradne igre.', icon: '🚗', color: '#1abc9c' },
+    { slug: 'putovanja', name: 'Putovanja', description: 'Osvoji putovanje, hotel ili avionske karte.', icon: '✈️', color: '#f1c40f' },
+    { slug: 'hrana-i-pice', name: 'Hrana i Piće', description: 'Restorani, dostava i food giveaways.', icon: '🍕', color: '#e67e22' },
+    { slug: 'gaming', name: 'Gaming', description: 'Igrice, konzole i gaming oprema.', icon: '🎮', color: '#e74c3c' },
+    { slug: 'moda', name: 'Moda', description: 'Garderoba, obuća i modni dodaci.', icon: '👗', color: '#a0ce4e' },
+    { slug: 'dom-i-basta', name: 'Dom i Bašta', description: 'Nameštaj, dekor i kućanski aparati.', icon: '🏠', color: '#34495e' },
 ];
 
 async function main() {
@@ -45,8 +48,10 @@ async function main() {
         const [existing] = await db.select().from(giveaways).where(eq(giveaways.id, item.id));
 
         if (!existing) {
+            const slug = await makeUniqueSlug(item.title || item.prize || 'Nagradna igra');
             await db.insert(giveaways).values({
                 id: item.id,
+                slug,
                 title: item.title,
                 brand: item.brand,
                 brandLogoUrl: item.brandLogoUrl,
@@ -56,8 +61,14 @@ async function main() {
                 prizeValue: Number(item.prizeValue),
                 currency: item.currency,
                 country: item.country,
-                category: item.category,
+                category: canonicalCategorySlug(item.category),
                 entryUrl: item.entryUrl,
+                platform: item.platform || inferPlatform(item.entryUrl),
+                requiresReceipt: item.requiresReceipt ?? false,
+                isFree: item.isFree ?? true,
+                retailers: normalizeRetailers(item.retailers),
+                winnerName: item.winnerName,
+                winnerAnnouncedAt: item.winnerAnnouncedAt ? new Date(item.winnerAnnouncedAt) : undefined,
                 startDate: new Date(item.startDate),
                 endDate: new Date(item.endDate),
                 isFeatured: item.isFeatured ?? false,

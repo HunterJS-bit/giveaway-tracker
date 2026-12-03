@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { Category } from '~/composables/useCategories';
-import { getCategoryIcon, getCategoryLabel } from '~/utils/categories';
+import { canonicalCategorySlug, categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
 
 interface Giveaway {
   id: string;
+  slug?: string;
   title: string;
   description?: string;
   imageUrl: string;
@@ -17,11 +18,19 @@ interface Giveaway {
   entryCount: number;
   endDate?: string | null;
   isFeatured?: boolean;
+  winnerName?: string | null;
 }
 
 const route = useRoute();
-const slug = route.params.slug as string;
+const requestedSlug = String(route.params.slug || '');
+const slug = canonicalCategorySlug(requestedSlug);
 const config = useRuntimeConfig();
+const siteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
+
+// Aliases such as /kategorija/tech permanently move to the canonical slug.
+if (slug && slug !== requestedSlug) {
+  await navigateTo(categoryPath(slug), { redirectCode: 301 });
+}
 
 // Fetch category info + giveaways. Retry transient API/database failures so a
 // short outage doesn't turn a valid category URL into a 404 for crawlers.
@@ -75,7 +84,8 @@ const { setJsonLd, breadcrumbs, itemList } = useStructuredData();
 setJsonLd('ld-category', () => [
   breadcrumbs([
     { name: 'Početna', url: '/' },
-    { name: category.value.name, url: `/category/${slug}` },
+    { name: 'Nagradne igre', url: '/nagradne-igre' },
+    { name: category.value.name, url: categoryPath(slug) },
   ]),
   itemList(`${category.value.name} - nagradne igre`, allGiveaways.value),
 ]);
@@ -94,17 +104,20 @@ useSeoMeta({
   ogTitle: seoTitle,
   description: seoDescription,
   ogDescription: seoDescription,
-  ogImage: () => allGiveaways.value[0]?.imageUrl || `${config.public.siteUrl}/og-image.jpg`,
-  ogUrl: () => `${config.public.siteUrl}/category/${slug}`,
+  ogImage: () => allGiveaways.value[0]?.imageUrl || `${siteUrl}/og-image.jpg`,
+  ogUrl: () => `${siteUrl}${categoryPath(slug)}`,
   ogType: 'website',
   twitterCard: 'summary_large_image',
+  // An empty category should still be navigable, but it is not useful as a
+  // search result until organizers add giveaways to it.
+  robots: computed(() => (initialTotalCount.value === 0 ? 'noindex, follow' : 'index, follow')),
 });
 
 useHead({
   link: [
     {
       rel: 'canonical',
-      href: `${config.public.siteUrl}/category/${slug}`
+      href: `${siteUrl}${categoryPath(slug)}`
     }
   ]
 });
@@ -136,6 +149,10 @@ const loadMore = async () => {
       <div class="container hero-inner">
         <nav class="breadcrumb" aria-label="Putanja">
           <NuxtLink to="/">Početna</NuxtLink>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+          <NuxtLink to="/nagradne-igre">Nagradne igre</NuxtLink>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
@@ -173,7 +190,7 @@ const loadMore = async () => {
         <h2>Još nema aktivnih igara</h2>
         <p>Trenutno nema aktivnih nagradnih igara u kategoriji <strong>{{ category?.name }}</strong>. Pogledaj ostale kategorije ili predloži novu.</p>
         <div class="empty-actions">
-          <NuxtLink to="/" class="btn btn-primary">Sve nagradne igre</NuxtLink>
+          <NuxtLink to="/nagradne-igre" class="btn btn-primary">Sve nagradne igre</NuxtLink>
           <NuxtLink to="/submit" class="btn btn-outline">Predloži nagradnu igru</NuxtLink>
         </div>
       </div>

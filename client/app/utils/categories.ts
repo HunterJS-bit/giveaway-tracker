@@ -6,6 +6,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   tech: 'Tehnologija',
   technology: 'Tehnologija',
   elektronika: 'Tehnologija',
+  tehnologija: 'Tehnologija',
   beauty: 'Lepota',
   lepota: 'Lepota',
   cars: 'Automobili',
@@ -15,18 +16,21 @@ const CATEGORY_LABELS: Record<string, string> = {
   putovanja: 'Putovanja',
   food: 'Hrana i Piće',
   hrana: 'Hrana i Piće',
+  'hrana-i-pice': 'Hrana i Piće',
   gaming: 'Gaming',
   igre: 'Gaming',
   fashion: 'Moda',
   moda: 'Moda',
   home: 'Dom i Bašta',
   kucanstvo: 'Dom i Bašta',
+  'dom-i-basta': 'Dom i Bašta',
 };
 
 const CATEGORY_ICONS: Record<string, string> = {
   tech: '💻',
   technology: '💻',
   elektronika: '💻',
+  tehnologija: '💻',
   beauty: '💄',
   lepota: '💄',
   cars: '🚗',
@@ -36,15 +40,52 @@ const CATEGORY_ICONS: Record<string, string> = {
   putovanja: '✈️',
   food: '🍕',
   hrana: '🍕',
+  'hrana-i-pice': '🍕',
   gaming: '🎮',
   igre: '🎮',
   fashion: '👗',
   moda: '👗',
   home: '🏠',
   kucanstvo: '🏠',
+  'dom-i-basta': '🏠',
+};
+
+/** Legacy/alias slug → canonical Serbian slug used by /kategorija/{slug}. */
+export const LEGACY_CATEGORY_SLUGS: Record<string, string> = {
+  tech: 'tehnologija',
+  technology: 'tehnologija',
+  elektronika: 'tehnologija',
+  tehnologija: 'tehnologija',
+  beauty: 'lepota',
+  lepota: 'lepota',
+  cars: 'automobili',
+  car: 'automobili',
+  automobili: 'automobili',
+  travel: 'putovanja',
+  putovanja: 'putovanja',
+  food: 'hrana-i-pice',
+  hrana: 'hrana-i-pice',
+  'hrana-i-pice': 'hrana-i-pice',
+  gaming: 'gaming',
+  igre: 'gaming',
+  fashion: 'moda',
+  moda: 'moda',
+  home: 'dom-i-basta',
+  kucanstvo: 'dom-i-basta',
+  'kućanstvo': 'dom-i-basta',
+  'dom-i-basta': 'dom-i-basta',
 };
 
 const normalize = (value?: string | null) => value?.trim().toLowerCase() ?? '';
+
+export const canonicalCategorySlug = (slug?: string | null): string => {
+  const key = normalize(slug);
+  return LEGACY_CATEGORY_SLUGS[key] || slug || '';
+};
+
+/** Canonical public category URL. */
+export const categoryPath = (slug?: string | null): string =>
+  `/kategorija/${canonicalCategorySlug(slug)}`;
 
 export const findCategory = (category?: string | null, categories: Category[] = []) => {
   const key = normalize(category);

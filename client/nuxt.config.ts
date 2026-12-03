@@ -75,6 +75,9 @@ export default defineNuxtConfig({
     sources: [
       '/api/__sitemap__/urls'
     ],
+    // The source above decides which hubs are populated, so disable the
+    // automatic page/prerender sources to keep empty hubs out of the sitemap.
+    excludeAppSources: ['nuxt:pages', 'nuxt:prerender', 'nuxt:route-rules'],
     // Routes blocked in robots.txt should never be offered to crawlers here.
     exclude: [
       '/admin/**',
@@ -99,9 +102,14 @@ export default defineNuxtConfig({
     // server-rendered response is not cached. The giveaway API is only used
     // for internal Nuxt routes and can stay briefly cached.
     '/': { cache: false },
-    // Cache category HTML briefly so intermittent API/DB hiccups don't surface
-    // as 404/500 for crawlers, while still refreshing within five minutes.
-    '/category/**': { swr: 300 },
+    // Cache archive/category HTML briefly so intermittent API/DB hiccups don't
+    // surface as 404/500 for crawlers, while still refreshing within five minutes.
+    '/nagradne-igre/**': { swr: 300 },
+    '/kategorija/**': { swr: 300 },
+    '/nagradne-igre-sa-fiskalnim-racunima/**': { swr: 300 },
+    '/besplatne-nagradne-igre/**': { swr: 300 },
+    '/trgovinski-lanci/**': { swr: 300 },
+    '/dobitnici/**': { swr: 300 },
     '/api/**': { swr: 600 }
   },
   nitro: {

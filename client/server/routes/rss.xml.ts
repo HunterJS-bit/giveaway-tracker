@@ -21,6 +21,7 @@ const formatPubDate = (value?: string): string => {
 
 interface RssGiveaway {
   id: string
+  slug?: string
   title: string
   description?: string
   category?: string
@@ -47,7 +48,7 @@ export default defineEventHandler(async (event) => {
     const rssItems = giveaways
       .filter(giveaway => giveaway?.id)
       .map((giveaway) => {
-        const itemUrl = `${baseUrl}/giveaways/${escapeXml(giveaway.id)}`
+        const itemUrl = `${baseUrl}/nagradne-igre/${escapeXml(giveaway.slug || giveaway.id)}`
 
         return `
     <item>

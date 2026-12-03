@@ -4,10 +4,11 @@ import { useFavorites } from '~/composables/useFavorites';
 import { useToast } from '~/composables/useToast';
 import { useCountdown } from '~/composables/useCountdown';
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
-import { getCategoryIcon, getCategoryLabel } from '~/utils/categories';
+import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
 
 interface Giveaway {
   id: string;
+  slug?: string;
   title: string;
   description?: string;
   imageUrl: string;
@@ -22,6 +23,12 @@ interface Giveaway {
   isFeatured?: boolean;
   isEndingSoon?: boolean;
   endDate?: string | null;
+  platform?: string;
+  requiresReceipt?: boolean;
+  isFree?: boolean;
+  retailers?: string[];
+  winnerName?: string | null;
+  winnerAnnouncedAt?: string | null;
 }
 
 const props = defineProps<{
@@ -74,24 +81,27 @@ onUnmounted(() => {
   unregisterCountdown(props.giveaway.id);
 });
 
+const detailsUrl = computed(() => `/nagradne-igre/${props.giveaway.slug || props.giveaway.id}`);
+
 const shareCard = async () => {
   try {
-    await navigator.clipboard.writeText(`${window.location.origin}/giveaways/${props.giveaway.id}`);
+    await navigator.clipboard.writeText(`${window.location.origin}${detailsUrl.value}`);
     addToast('Link je kopiran!', 'success');
   } catch (err) {
     addToast('Greška prilikom kopiranja', 'error');
   }
 };
 
-// Categories are stored by slug (e.g. "Tech"); show the Serbian display name.
+// Categories are stored by canonical Serbian slug; show the display name.
 const categoryLabel = computed(() => getCategoryLabel(props.giveaway.category, categories.value));
 const categoryIcon = computed(() => getCategoryIcon(props.giveaway.category, categories.value));
+const categoryUrl = computed(() => categoryPath(props.giveaway.category));
 </script>
 
 <template>
   <article class="giveaway-card" :class="{ 'featured-card': giveaway.isFeatured }">
     <div ref="mediaRef" class="card-media">
-      <NuxtLink :to="`/giveaways/${giveaway.id}`" class="media-link" :aria-label="giveaway.title">
+      <NuxtLink :to="detailsUrl" class="media-link" :aria-label="giveaway.title">
         <NuxtImg
           :src="displayImage"
           :alt="`${giveaway.brand ? giveaway.brand + ' - ' : ''}${giveaway.title} - ${categoryLabel} nagradna igra`"
@@ -107,10 +117,10 @@ const categoryIcon = computed(() => getCategoryIcon(props.giveaway.category, cat
       </NuxtLink>
 
       <div class="media-top">
-        <span class="category-pill">
+        <NuxtLink :to="categoryUrl" class="category-pill">
           <span aria-hidden="true">{{ categoryIcon }}</span>
           {{ categoryLabel }}
-        </span>
+        </NuxtLink>
         <button
           class="favorite-btn"
           :class="{ 'is-favorite': isFavorite(giveaway.id) }"
@@ -151,9 +161,14 @@ const categoryIcon = computed(() => getCategoryIcon(props.giveaway.category, cat
         </span>
       </div>
 
-      <NuxtLink :to="`/giveaways/${giveaway.id}`" class="title-link">
+      <NuxtLink :to="detailsUrl" class="title-link">
         <h3 class="card-title">{{ giveaway.title }}</h3>
       </NuxtLink>
+
+      <p v-if="giveaway.winnerName" class="winner-line">
+        <span aria-hidden="true">🏆</span>
+        Pobednik: <strong>{{ giveaway.winnerName }}</strong>
+      </p>
 
       <div class="card-footer">
         <span class="entry-count">
@@ -174,7 +189,7 @@ const categoryIcon = computed(() => getCategoryIcon(props.giveaway.category, cat
               <path d="m8.3 10.7 7.4-4.3M8.3 13.3l7.4 4.3" />
             </svg>
           </button>
-          <NuxtLink :to="`/giveaways/${giveaway.id}`" class="details-link">
+          <NuxtLink :to="detailsUrl" class="details-link">
             Detalji
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M5 12h14M13 6l6 6-6 6" />
@@ -429,6 +444,19 @@ const categoryIcon = computed(() => getCategoryIcon(props.giveaway.category, cat
 
 .giveaway-card:hover .card-title {
   color: var(--primary);
+}
+
+.winner-line {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.winner-line strong {
+  color: var(--heading);
 }
 
 .card-footer {

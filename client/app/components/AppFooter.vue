@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { categoryPath } from '~/utils/categories';
+
 const { categories, fetchCategories } = useCategories();
 
 onMounted(() => fetchCategories());
@@ -73,9 +75,11 @@ const socials = [
         <ul>
           <li><NuxtLink to="/">Početna</NuxtLink></li>
           <li><NuxtLink to="/submit">Predloži nagradnu igru</NuxtLink></li>
-          <li><NuxtLink to="/#giveaways">Sve nagradne igre</NuxtLink></li>
+          <li><NuxtLink to="/nagradne-igre">Sve nagradne igre</NuxtLink></li>
+          <li><NuxtLink to="/nagradne-igre-sa-fiskalnim-racunima">Sa fiskalnim računima</NuxtLink></li>
+          <li><NuxtLink to="/besplatne-nagradne-igre">Besplatne nagradne igre</NuxtLink></li>
+          <li><NuxtLink to="/dobitnici">Dobitnici</NuxtLink></li>
           <li><NuxtLink to="/expired">Istekle nagradne igre</NuxtLink></li>
-          <li><NuxtLink to="/#blog">Blog</NuxtLink></li>
           <li><NuxtLink to="/about">O nama</NuxtLink></li>
         </ul>
       </nav>
@@ -84,7 +88,7 @@ const socials = [
         <h4>Kategorije</h4>
         <ul>
           <li v-for="cat in categories.slice(0, 6)" :key="cat.slug">
-            <NuxtLink :to="`/category/${cat.slug}`">
+            <NuxtLink :to="categoryPath(cat.slug)">
               <span class="category-dot" :style="{ background: cat.color }"></span>
               {{ cat.name }}
             </NuxtLink>

@@ -3,6 +3,7 @@ import { db } from '../db';
 import { giveaways, categories } from '../db/schema';
 import { eq, desc, asc, and, or, count, gt, isNull } from 'drizzle-orm';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
+import { canonicalCategorySlug } from '../utils/categories';
 
 const router = Router();
 
@@ -29,7 +30,8 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // Get giveaways by category slug (paginated)
 router.get('/:slug/giveaways', asyncHandler(async (req, res) => {
-    const { slug } = req.params as { slug: string };
+    const requestedSlug = req.params.slug as string;
+    const slug = canonicalCategorySlug(requestedSlug);
     const limitStr = req.query.limit as string;
     const offsetStr = req.query.offset as string;
     const sort = req.query.sort as string;

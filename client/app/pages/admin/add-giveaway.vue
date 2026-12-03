@@ -130,6 +130,42 @@
           <label for="entryUrl">Link za Učešće</label>
           <input type="url" id="entryUrl" v-model="form.entryUrl" placeholder="https://..." />
         </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="platform">Platforma</label>
+            <select id="platform" v-model="form.platform">
+              <option value="Website">Sajt organizatora</option>
+              <option value="Instagram">Instagram</option>
+              <option value="Facebook">Facebook</option>
+              <option value="TikTok">TikTok</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="retailers">Trgovinski lanci</label>
+            <input
+              type="text"
+              id="retailers"
+              v-model="form.retailers"
+              placeholder="lidl, maxi, idea"
+            />
+            <p class="help-text">Odvoji zapetama. Koristi se za stranice poput /trgovinski-lanci/lidl.</p>
+          </div>
+        </div>
+
+        <div class="form-group checkbox-group">
+          <label>
+            <input type="checkbox" v-model="form.requiresReceipt" />
+            Za učešće je potreban fiskalni račun
+          </label>
+        </div>
+
+        <div class="form-group checkbox-group">
+          <label>
+            <input type="checkbox" v-model="form.isFree" />
+            Učešće je besplatno (bez kupovine)
+          </label>
+        </div>
       </div>
 
       <div class="form-section">
@@ -180,6 +216,31 @@
             Verifikovano
           </label>
         </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="winnerName">Dobitnik (opciono)</label>
+            <input
+              type="text"
+              id="winnerName"
+              v-model="form.winnerName"
+              placeholder="Ime dobitnika ili @profil"
+            />
+          </div>
+          <div class="form-group">
+            <label for="winnerAnnouncedAt">Datum objave dobitnika</label>
+            <VueDatePicker
+              v-model="form.winnerAnnouncedAt"
+              :format="'dd.MM.yyyy'"
+              :timezone="'Europe/Belgrade'"
+              :enable-time-picker="false"
+              :text-input="true"
+              :placeholder="'Izaberi datum'"
+              class="date-picker"
+            />
+          </div>
+        </div>
+        <p class="help-text">Kada uneseš dobitnika, igra se prikazuje na stranici /dobitnici.</p>
       </div>
 
       <div v-if="error" class="error-msg">{{ error }}</div>
@@ -230,6 +291,12 @@ const form = ref({
   country: 'RS',
   category: '',
   entryUrl: '',
+  platform: 'Website',
+  retailers: '',
+  requiresReceipt: false,
+  isFree: true,
+  winnerName: '',
+  winnerAnnouncedAt: '',
   startDate: '',
   endDate: '',
   isFeatured: false,
@@ -331,8 +398,10 @@ const handleSubmit = async () => {
     const payload = { ...form.value };
     if (payload.startDate) payload.startDate = (payload.startDate as Date).toISOString();
     if (payload.endDate) payload.endDate = (payload.endDate as Date).toISOString();
+    if (payload.winnerAnnouncedAt) payload.winnerAnnouncedAt = (payload.winnerAnnouncedAt as Date).toISOString();
     if (!payload.startDate) delete payload.startDate;
     if (!payload.endDate) delete payload.endDate;
+    if (!payload.winnerAnnouncedAt) delete payload.winnerAnnouncedAt;
 
     await $fetch('/api/admin/giveaways', {
       baseURL: config.public.apiBase,

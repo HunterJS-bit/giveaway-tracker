@@ -109,7 +109,7 @@ useHead({
         </p>
 
         <div class="hero-actions">
-          <NuxtLink to="/" class="btn btn-primary btn-lg">Pogledaj aktuelne igre</NuxtLink>
+          <NuxtLink to="/nagradne-igre" class="btn btn-primary btn-lg">Pogledaj aktuelne igre</NuxtLink>
           <NuxtLink to="/submit" class="btn btn-outline btn-lg">Predloži nagradnu igru</NuxtLink>
         </div>
 
@@ -164,7 +164,7 @@ useHead({
             Sve objavljene nagradne igre su još u toku. Pogledaj aktuelne nagradne igre i pronađi
             svoju sledeću priliku.
           </p>
-          <NuxtLink to="/" class="btn btn-primary">Pogledaj aktuelne igre</NuxtLink>
+          <NuxtLink to="/nagradne-igre" class="btn btn-primary">Pogledaj aktuelne igre</NuxtLink>
         </div>
 
         <div v-if="isLoading && giveaways.length > 0" class="loading-spinner">

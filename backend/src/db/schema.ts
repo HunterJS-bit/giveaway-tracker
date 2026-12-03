@@ -38,6 +38,9 @@ export const submissions = pgTable('submissions', {
 
 export const giveaways = pgTable('giveaways', {
     id: text('id').primaryKey(),
+    // Public, human-readable identifier used by /nagradne-igre/{slug}. Nullable
+    // so an existing database can be migrated and backfilled without downtime.
+    slug: text('slug'),
     title: text('title').notNull(),
     brand: text('brand'),
     brandLogoUrl: text('brand_logo_url'),
@@ -49,6 +52,14 @@ export const giveaways = pgTable('giveaways', {
     country: text('country').notNull(),
     category: text('category').notNull(),
     entryUrl: text('entry_url').notNull(),
+    // Where participation happens (Instagram, Facebook, TikTok, Website).
+    platform: text('platform').default('Website').notNull(),
+    requiresReceipt: boolean('requires_receipt').default(false).notNull(),
+    isFree: boolean('is_free').default(true).notNull(),
+    // Store slugs, e.g. ["lidl", "maxi"], for /trgovinski-lanci/{slug} hubs.
+    retailers: text('retailers').array().default([]).notNull(),
+    winnerName: text('winner_name'),
+    winnerAnnouncedAt: timestamp('winner_announced_at'),
     startDate: timestamp('start_date'),
     endDate: timestamp('end_date'),
     isFeatured: boolean('is_featured').default(false).notNull(),
@@ -59,11 +70,16 @@ export const giveaways = pgTable('giveaways', {
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => {
     return {
+        slugIdx: uniqueIndex('giveaway_slug_idx').on(table.slug),
         endDateIdx: index('end_date_idx').on(table.endDate),
         isFeaturedIdx: index('is_featured_idx').on(table.isFeatured),
         countryIdx: index('country_idx').on(table.country),
         categoryStatusIdx: index('category_status_idx').on(table.category, table.status),
         statusIsFeaturedIdx: index('status_is_featured_idx').on(table.status, table.isFeatured),
+        platformIdx: index('giveaway_platform_idx').on(table.platform),
+        receiptIdx: index('giveaway_receipt_idx').on(table.requiresReceipt),
+        freeIdx: index('giveaway_free_idx').on(table.isFree),
+        winnerIdx: index('giveaway_winner_idx').on(table.winnerName),
     };
 });
 
