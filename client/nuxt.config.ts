@@ -20,6 +20,8 @@ export default defineNuxtConfig({
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:3000',
       siteUrl,
       debugErrors: process.env.NUXT_PUBLIC_DEBUG_ERRORS || 'false',
+      googleAnalyticsId: process.env.NUXT_PUBLIC_GA_ID || '',
+      googleSearchConsoleId: process.env.NUXT_PUBLIC_GSC_ID || '',
     }
   },
   vite: {
