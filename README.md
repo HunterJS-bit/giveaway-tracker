@@ -77,8 +77,19 @@ npm run dev
 ```bash
 cd frontend-nuxt
 npm install
+# Copy .env.example to .env and configure your environment variables
+cp .env.example .env
 npm run dev
 ```
+
+#### Environment Variables
+The frontend uses the following environment variables (see `.env.example`):
+- `NUXT_PUBLIC_API_BASE`: Backend API URL
+- `NUXT_PUBLIC_SITE_URL`: Public site URL for SEO
+- `NUXT_PUBLIC_GA_ID`: Google Analytics Measurement ID (optional, e.g., G-XXXXXXXXXX)
+- `NUXT_PUBLIC_GSC_ID`: Google Search Console verification code (optional)
+
+
 
 ### 3. Mobile App Setup
 ```bash
