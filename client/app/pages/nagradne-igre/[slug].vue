@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
-import { categoryPath, getCategoryLabel } from '~/utils/categories';
+import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
 
 interface Giveaway {
   id: string;
@@ -57,6 +57,7 @@ const canonicalSlug = computed(() => (result.value as Giveaway | null)?.slug || 
 const canonicalPath = computed(() => `/nagradne-igre/${canonicalSlug.value}`);
 
 const imageError = ref(false);
+const placeholderError = ref(false);
 const displayImage = computed(() => {
   if (imageError.value || !giveaway.value?.imageUrl) {
     return getCategoryPlaceholderImage(giveaway.value?.category || '');
@@ -64,9 +65,23 @@ const displayImage = computed(() => {
   return giveaway.value.imageUrl;
 });
 
+// First failure falls back to the bundled category image, second failure (or a
+// missing image URL) shows the CSS placeholder instead of a broken image.
 const handleImageError = () => {
+  if (!giveaway.value?.imageUrl || imageError.value) {
+    placeholderError.value = true;
+    return;
+  }
   imageError.value = true;
 };
+
+watch(
+  () => routeParam,
+  () => {
+    imageError.value = false;
+    placeholderError.value = false;
+  },
+);
 
 const showToast = ref(false);
 const toastMessage = ref('');
@@ -299,6 +314,7 @@ onUnmounted(() => {
 
 // The stored value is a canonical Serbian slug — always show the Serbian name.
 const categoryLabel = computed(() => getCategoryLabel(giveaway.value?.category, categories.value));
+const categoryIcon = computed(() => getCategoryIcon(giveaway.value?.category, categories.value));
 const categoryUrl = computed(() => categoryPath(giveaway.value?.category));
 
 // Breadcrumb schema mirrors the breadcrumb shown above the detail content.
@@ -336,6 +352,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
         <section class="detail-hero">
           <div class="hero-media reveal" style="--delay: 0.06s">
             <NuxtImg
+              v-if="!placeholderError"
               :src="displayImage"
               :alt="`${giveaway.brand ? giveaway.brand + ' - ' : ''}${giveaway.title} - ${categoryLabel} nagradna igra ${giveaway.prize ? 'sa nagradom ' + giveaway.prize : ''}`"
               class="main-image"
@@ -344,6 +361,14 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
               fetchpriority="high"
               @error="handleImageError"
             />
+            <div
+              v-else
+              class="main-image main-image-placeholder"
+              role="img"
+              :aria-label="`${giveaway.title} - ${categoryLabel} nagradna igra`"
+            >
+              <span class="placeholder-icon" aria-hidden="true">{{ categoryIcon }}</span>
+            </div>
             <div class="media-badges">
               <span class="media-category">
                 {{ categoryLabel }}

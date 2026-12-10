@@ -57,6 +57,7 @@ const isUrgent = computed(() => {
 });
 
 const imageError = ref(false);
+const placeholderError = ref(false);
 // Used only to decide when the image should load eagerly. Card content stays
 // in the server-rendered DOM so crawlers and assistive tech can read it.
 const mediaRef = ref<HTMLElement | null>(null);
@@ -69,9 +70,24 @@ const displayImage = computed(() => {
   return props.giveaway.imageUrl;
 });
 
+// First failure falls back to the bundled category image, second failure (or a
+// missing image URL) shows the CSS placeholder so the card is never broken.
 const handleImageError = () => {
+  if (!props.giveaway.imageUrl || imageError.value) {
+    placeholderError.value = true;
+    return;
+  }
   imageError.value = true;
 };
+
+// Cards can be recycled when filters change; retry the real image for the new item.
+watch(
+  () => props.giveaway.id,
+  () => {
+    imageError.value = false;
+    placeholderError.value = false;
+  },
+);
 
 onMounted(() => {
   registerCountdown(props.giveaway.id, props.giveaway.endDate);
@@ -103,6 +119,7 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
     <div ref="mediaRef" class="card-media">
       <NuxtLink :to="detailsUrl" class="media-link" :aria-label="giveaway.title">
         <NuxtImg
+          v-if="!placeholderError"
           :src="displayImage"
           :alt="`${giveaway.brand ? giveaway.brand + ' - ' : ''}${giveaway.title} - ${categoryLabel} nagradna igra`"
           class="card-image"
@@ -114,6 +131,14 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
           placeholder-class="image-placeholder"
           @error="handleImageError"
         />
+        <div
+          v-else
+          class="card-image card-image-placeholder"
+          role="img"
+          :aria-label="`${giveaway.title} - ${categoryLabel} nagradna igra`"
+        >
+          <span class="placeholder-icon" aria-hidden="true">{{ categoryIcon }}</span>
+        </div>
       </NuxtLink>
 
       <div class="media-top">
