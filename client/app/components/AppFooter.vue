@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { categoryPath } from '~/utils/categories';
+import { COUNTRY_HUBS, countryPath } from '~/utils/countries';
 
+const countries = Object.values(COUNTRY_HUBS);
 const { categories, fetchCategories } = useCategories();
 
 onMounted(() => fetchCategories());
@@ -81,6 +83,13 @@ const socials = [
           <li><NuxtLink to="/dobitnici">Dobitnici</NuxtLink></li>
           <li><NuxtLink to="/expired">Istekle nagradne igre</NuxtLink></li>
           <li><NuxtLink to="/about">O nama</NuxtLink></li>
+        </ul>
+
+        <h4 class="footer-subheading">Države</h4>
+        <ul>
+          <li v-for="country in countries" :key="country.slug">
+            <NuxtLink :to="countryPath(country.slug)">{{ country.name }}</NuxtLink>
+          </li>
         </ul>
       </nav>
 
@@ -243,6 +252,11 @@ const socials = [
   font-weight: 700;
   letter-spacing: 0.01em;
   color: #fff;
+}
+
+.footer-nav .footer-subheading {
+  margin-top: 26px;
+  margin-bottom: 16px;
 }
 
 .footer-nav ul {
