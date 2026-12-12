@@ -12,6 +12,20 @@ import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 
 const router = Router();
 
+// Country codes supported by the admin form. Country hubs only ever send one
+// of these, so reject anything else instead of silently returning all rows.
+const COUNTRY_CODES = new Set(['RS', 'BA', 'HR', 'ME', 'MK']);
+
+const readCountry = (value: unknown): string | null => {
+    if (typeof value !== 'string') return null;
+    const code = value.trim().toUpperCase();
+    if (!code) return null;
+    if (!COUNTRY_CODES.has(code)) {
+        throw new ApiError(400, 'Invalid country');
+    }
+    return code;
+};
+
 // Stricter limiter for comments (anti-spam)
 const postLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour
@@ -35,6 +49,7 @@ router.get('/', asyncHandler(async (req, res) => {
     const receiptsFilter = req.query.receipts as string;
     const freeFilter = req.query.free as string;
     const retailerFilter = req.query.retailer as string;
+    const countryFilter = readCountry(req.query.country);
 
     let orderClause = [desc(giveaways.isFeatured), desc(giveaways.createdAt)];
 
@@ -62,6 +77,9 @@ router.get('/', asyncHandler(async (req, res) => {
     }
     if (retailerFilter) {
         whereConditions.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (countryFilter) {
+        whereConditions.push(eq(giveaways.country, countryFilter));
     }
     whereConditions.push(eq(giveaways.status, 'active'));
 
@@ -98,12 +116,16 @@ router.get('/', asyncHandler(async (req, res) => {
 router.get('/expired', asyncHandler(async (req, res) => {
     const limitStr = req.query.limit as string;
     const offsetStr = req.query.offset as string;
+    const countryFilter = readCountry(req.query.country);
 
     const now = new Date();
-    const combinedWhere = or(
+    const expiredWhere = or(
         eq(giveaways.status, 'expired'),
         lt(giveaways.endDate, now)
     );
+    const combinedWhere = countryFilter
+        ? and(expiredWhere, eq(giveaways.country, countryFilter))
+        : expiredWhere;
 
     const [countResult] = await db.select({ count: count() }).from(giveaways).where(combinedWhere);
     const totalCount = countResult?.count ?? 0;
