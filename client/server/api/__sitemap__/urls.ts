@@ -6,6 +6,7 @@ interface Giveaway {
   createdAt?: string
   updatedAt?: string
   platform?: string | null
+  country?: string | null
   requiresReceipt?: boolean | null
   isFree?: boolean | null
   retailers?: string[] | null
@@ -34,6 +35,16 @@ const PLATFORMS = [
   { slug: 'website', platform: 'Website' },
 ]
 const RETAILERS = ['lidl', 'maxi', 'idea', 'roda', 'dm', 'lilly']
+
+// Country hubs are indexable only when they clear the same inventory threshold
+// the page applies to its robots meta (FilteredGiveawayPage min-indexable-count).
+const COUNTRIES = [
+  { slug: 'srbija', code: 'RS' },
+  { slug: 'bosna-i-hercegovina', code: 'BA' },
+  { slug: 'crna-gora', code: 'ME' },
+  { slug: 'hrvatska', code: 'HR' },
+]
+const COUNTRY_MIN_INDEXABLE = 4
 
 const toLastmod = (value?: string): string | undefined => {
   if (!value) return undefined
@@ -97,6 +108,9 @@ export default defineSitemapEventHandler(async () => {
       giveaways.filter(giveaway =>
         Array.isArray(giveaway.retailers) && giveaway.retailers.includes(retailer),
       ).length,
+    )
+    const countryCounts = COUNTRIES.map(({ code }) =>
+      giveaways.filter(giveaway => giveaway.country === code).length,
     )
 
     const urls: SitemapUrlInput[] = [
@@ -178,6 +192,12 @@ export default defineSitemapEventHandler(async () => {
 
     RETAILERS.forEach((retailer, index) => {
       addHub(`/trgovinski-lanci/${retailer}`, retailerCounts[index] ?? 0, 'daily', 0.6)
+    })
+
+    COUNTRIES.forEach(({ slug }, index) => {
+      const count = countryCounts[index] ?? 0
+      if (count < COUNTRY_MIN_INDEXABLE) return
+      addHub(`/drzava/${slug}`, count, 'daily', 0.7)
     })
 
     return urls
