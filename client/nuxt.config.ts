@@ -111,6 +111,7 @@ export default defineNuxtConfig({
     '/nagradne-igre-sa-fiskalnim-racunima/**': { swr: 300 },
     '/besplatne-nagradne-igre/**': { swr: 300 },
     '/trgovinski-lanci/**': { swr: 300 },
+    '/drzava/**': { swr: 300 },
     '/dobitnici/**': { swr: 300 },
     '/api/**': { swr: 600 }
   },
