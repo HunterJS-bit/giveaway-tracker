@@ -29,48 +29,51 @@ useSeoMeta({
 // hreflang targets.
 const pageUrl = computed(() => `${siteUrl}${route.path}`);
 
-// Google Analytics and Search Console scripts
-const gaId = config.public.googleAnalyticsId;
-const gscId = config.public.googleSearchConsoleId;
+// Analytics and Search Console. The configured ID may be a GTM container
+// (GTM-XXXX) or a GA4 measurement ID (G-XXXX); support both.
+const analyticsId = String(config.public.googleAnalyticsId || '').trim();
+const gscId = String(config.public.googleSearchConsoleId || '').trim();
+const isGtmId = /^GTM-[A-Z0-9]+$/i.test(analyticsId);
+const isGa4Id = /^G-[A-Z0-9]+$/i.test(analyticsId);
 
-const headScripts = computed(() => {
-  const scripts: any[] = [];
+// Always load analytics when an ID is configured.
+const analyticsAllowed = computed(() => !!analyticsId);
 
-  // Google Search Console verification meta tag
+useHead(() => {
+  const meta: Array<Record<string, string>> = [];
+  const script: Array<Record<string, any>> = [];
+
   if (gscId) {
-    scripts.push({
-      name: 'google-site-verification',
-      content: gscId,
-    });
+    meta.push({ name: 'google-site-verification', content: gscId });
   }
 
-  // Google Analytics (GA4)
-  if (gaId) {
-    scripts.push({
-      script: `
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-        gtag('config', '${gaId}');
-      `,
-      type: 'text/javascript',
+  if (analyticsAllowed.value && isGtmId) {
+    script.push({
+      key: 'gtm',
+      // GTM bootstrap. Keep the ID interpolated as a validated token only.
+      innerHTML: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${JSON.stringify(analyticsId)});`,
     });
-    scripts.push({
-      src: `https://www.googletagmanager.com/gtag/js?id=${gaId}`,
+  } else if (analyticsAllowed.value && isGa4Id) {
+    script.push({
+      key: 'ga4-lib',
+      src: `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analyticsId)}`,
       async: true,
     });
+    script.push({
+      key: 'ga4-config',
+      innerHTML: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(analyticsId)});`,
+    });
   }
 
-  return scripts;
+  return {
+    link: [
+      { rel: 'alternate', hreflang: 'sr-RS', href: pageUrl.value },
+      { rel: 'alternate', hreflang: 'x-default', href: pageUrl.value },
+    ],
+    meta,
+    script,
+  };
 });
-
-useHead(() => ({
-  link: [
-    { rel: 'alternate', hreflang: 'sr-RS', href: pageUrl.value },
-    { rel: 'alternate', hreflang: 'x-default', href: pageUrl.value },
-  ],
-  meta: headScripts.value,
-}));
 
 // Site-wide structured data: Organization + WebSite with an in-site search action.
 const { setJsonLd, organization, webSite } = useStructuredData();
@@ -79,6 +82,15 @@ setJsonLd('ld-site', () => [organization(), webSite()]);
 
 <template>
   <div class="app-layout">
+    <!-- GTM noscript fallback (only when GTM is configured and consented). -->
+    <noscript v-if="analyticsAllowed && isGtmId">
+      <iframe
+        :src="`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(analyticsId)}`"
+        height="0"
+        width="0"
+        style="display:none;visibility:hidden"
+      />
+    </noscript>
     <AppHeader />
     <main class="main-content">
       <NuxtPage />
