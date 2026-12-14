@@ -28,6 +28,10 @@ const props = withDefaults(defineProps<{
   query?: Record<string, string | number>;
   endpoint?: string;
   pageSize?: number;
+  /** Unique copy rendered above the feed (used by country hubs). */
+  intro?: string[];
+  /** Hubs with fewer active items than this stay out of the index. */
+  minIndexableCount?: number;
   emptyTitle?: string;
   emptyText?: string;
   emptyLink?: string;
@@ -38,6 +42,8 @@ const props = withDefaults(defineProps<{
   query: () => ({}),
   endpoint: '/api/giveaways',
   pageSize: 24,
+  intro: () => [],
+  minIndexableCount: 1,
   emptyTitle: 'Nema rezultata za ovaj filter',
   emptyText: 'Trenutno nema nagradnih igara koje odgovaraju ovom filteru. Pogledaj sve aktivne nagradne igre.',
   emptyLink: '/nagradne-igre',
@@ -89,7 +95,11 @@ useSeoMeta({
   ogUrl: canonicalUrl,
   ogType: 'website',
   twitterCard: 'summary_large_image',
-  robots: computed(() => (isEmpty.value ? 'noindex, follow' : 'index, follow')),
+  robots: computed(() => (
+    isEmpty.value || totalCount.value < props.minIndexableCount
+      ? 'noindex, follow'
+      : 'index, follow'
+  )),
 });
 
 useHead(() => ({
@@ -151,6 +161,10 @@ const pageHref = (target: number) =>
       </div>
     </section>
 
+    <section v-if="intro.length" class="filter-intro container">
+      <p v-for="(paragraph, index) in intro" :key="index">{{ paragraph }}</p>
+    </section>
+
     <section class="filter-feed container">
       <div class="feed-head">
         <h2 class="section-title">{{ page === 1 ? 'Aktivne nagradne igre' : `Strana ${page}` }}</h2>
@@ -171,6 +185,8 @@ const pageHref = (target: number) =>
         :empty-link-label="emptyLinkLabel"
       />
     </section>
+
+    <slot name="below" />
   </div>
 </template>
 
@@ -300,6 +316,21 @@ const pageHref = (target: number) =>
   font-weight: 600;
   color: var(--text-muted);
   text-align: center;
+}
+
+.filter-intro {
+  max-width: 880px;
+  padding-top: 34px;
+}
+
+.filter-intro p {
+  font-size: 15.5px;
+  line-height: 1.75;
+  color: var(--text-muted);
+}
+
+.filter-intro p + p {
+  margin-top: 14px;
 }
 
 .filter-feed {

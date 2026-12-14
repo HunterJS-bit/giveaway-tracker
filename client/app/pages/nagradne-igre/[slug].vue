@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
 import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
+import { countryByCode, countryPath } from '~/utils/countries';
 
 interface Giveaway {
   id: string;
@@ -171,8 +172,10 @@ const prizeLabel = computed(() =>
 const seoTitle = computed(() => {
   const giveawayData = currentGiveaway.value;
   if (!giveawayData) return 'Nagradna igra';
-  return prizeLabel.value
-    ? `${giveawayData.title} - Osvoji ${prizeLabel.value}`
+  if (prizeLabel.value) return `${giveawayData.title} - Osvoji ${prizeLabel.value}`;
+  // Some stored titles already end in "nagradna igra"; don't repeat it.
+  return /nagradn\w*\s+igra/i.test(giveawayData.title)
+    ? giveawayData.title
     : `${giveawayData.title} - Nagradna igra`;
 });
 const seoDescription = computed(() => {
@@ -183,7 +186,7 @@ const seoDescription = computed(() => {
   const brand = giveawayData.brand ? ` od ${giveawayData.brand}` : '';
   const base = `Učestvuj u nagradnoj igri${prize}${brand}.`;
   const withDeadline = giveawayData.endDate
-    ? `${base} Završava se: ${new Date(giveawayData.endDate).toLocaleDateString('sr-RS')}.`
+    ? `${base} Završava se: ${new Date(giveawayData.endDate).toLocaleDateString('sr-Latn-RS')}.`
     : base;
 
   // Descriptions are Tiptap HTML; meta tags need plain, truncated text.
@@ -288,7 +291,7 @@ const isUrgent = computed(() => {
 
 const formattedEndDate = computed(() => {
   if (!giveaway.value?.endDate) return '—';
-  return new Date(giveaway.value.endDate).toLocaleDateString('sr-RS', {
+  return new Date(giveaway.value.endDate).toLocaleDateString('sr-Latn-RS', {
     day: 'numeric',
     month: 'long',
     year: 'numeric'
@@ -316,6 +319,9 @@ onUnmounted(() => {
 const categoryLabel = computed(() => getCategoryLabel(giveaway.value?.category, categories.value));
 const categoryIcon = computed(() => getCategoryIcon(giveaway.value?.category, categories.value));
 const categoryUrl = computed(() => categoryPath(giveaway.value?.category));
+const countryHub = computed(() => countryByCode(giveaway.value?.country));
+const countryUrl = computed(() => (countryHub.value ? countryPath(countryHub.value.slug) : ''));
+const countryLabel = computed(() => countryHub.value?.name || giveaway.value?.country || '');
 
 // Breadcrumb schema mirrors the breadcrumb shown above the detail content.
 const { setJsonLd, breadcrumbs } = useStructuredData();
@@ -551,7 +557,8 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
                 </li>
                 <li v-if="giveaway.country">
                   <span>Zemlja</span>
-                  <strong>{{ giveaway.country }}</strong>
+                  <NuxtLink v-if="countryUrl" :to="countryUrl" class="info-link">{{ countryLabel }}</NuxtLink>
+                  <strong v-else>{{ countryLabel }}</strong>
                 </li>
                 <li v-if="giveaway.prizeValue">
                   <span>Nagrada</span>
