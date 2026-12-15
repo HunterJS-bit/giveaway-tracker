@@ -1,4 +1,5 @@
 import type { SitemapUrlInput } from '#sitemap/types'
+import { ENTRY_METHOD_HUBS, PRIZE_HUBS, getRetailerHub } from '../../../app/utils/hubs'
 
 interface Giveaway {
   id: string
@@ -34,8 +35,6 @@ const PLATFORMS = [
   { slug: 'tiktok', platform: 'TikTok' },
   { slug: 'website', platform: 'Website' },
 ]
-const RETAILERS = ['lidl', 'maxi', 'idea', 'roda', 'dm', 'lilly']
-
 // Country hubs are indexable only when they clear the same inventory threshold
 // the page applies to its robots meta (FilteredGiveawayPage min-indexable-count).
 const COUNTRIES = [
@@ -50,6 +49,19 @@ const toLastmod = (value?: string): string | undefined => {
   if (!value) return undefined
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
+const matchesQuery = (
+  giveaway: Giveaway,
+  query: Record<string, string | number> = {},
+): boolean => {
+  if (query.category && giveaway.category !== query.category) return false
+  if (query.platform && giveaway.platform !== query.platform) return false
+  if (query.country && giveaway.country !== query.country) return false
+  if (query.receipts && !giveaway.requiresReceipt) return false
+  if (query.free && !giveaway.isFree) return false
+  if (query.retailer && !(giveaway.retailers || []).includes(String(query.retailer))) return false
+  return true
 }
 
 const fetchAllGiveaways = async (apiBase: string): Promise<Giveaway[]> => {
@@ -99,16 +111,15 @@ export default defineSitemapEventHandler(async () => {
     // keeps sitemap generation to a handful of API calls instead of one extra
     // request per hub (which also keeps us clear of the backend rate limiter).
     const archiveCount = giveaways.length
-    const receiptCount = giveaways.filter(giveaway => giveaway.requiresReceipt).length
-    const freeCount = giveaways.filter(giveaway => giveaway.isFree).length
     const platformCounts = PLATFORMS.map(({ platform }) =>
       giveaways.filter(giveaway => giveaway.platform === platform).length,
     )
-    const retailerCounts = RETAILERS.map(retailer =>
-      giveaways.filter(giveaway =>
-        Array.isArray(giveaway.retailers) && giveaway.retailers.includes(retailer),
-      ).length,
-    )
+    // Derive retailer hubs from the live inventory so a new retailer tag in an
+    // admin-entered giveaway gets its own page and sitemap entry automatically.
+    const retailerCounts = Array.from(new Set(giveaways.flatMap(giveaway => giveaway.retailers || [])))
+      .map(retailer => ({ slug: retailer, count: giveaways.filter(giveaway => (giveaway.retailers || []).includes(retailer)).length }))
+      .filter(({ slug, count }) => Boolean(getRetailerHub(slug)) && count >= (getRetailerHub(slug)?.minIndexableCount || 1))
+      .sort((a, b) => a.slug.localeCompare(b.slug))
     const countryCounts = COUNTRIES.map(({ code }) =>
       giveaways.filter(giveaway => giveaway.country === code).length,
     )
@@ -166,21 +177,22 @@ export default defineSitemapEventHandler(async () => {
       for (const category of categories) {
         if (!category?.slug) continue
         // Empty category pages are still useful navigation, but hubs without
-        // inventory should not be offered to crawlers.
-        if ((category.giveawayCount ?? 0) <= 0) continue
+        // inventory (or below their own thin-content threshold) should not be
+        // offered to crawlers.
+        const minIndexable = PRIZE_HUBS[category.slug]?.minIndexableCount || 1
+        if ((category.giveawayCount ?? 0) < minIndexable) continue
         urls.push({
           loc: `/kategorija/${category.slug}`,
           changefreq: 'weekly',
-          priority: 0.7,
+          priority: PRIZE_HUBS[category.slug] ? 0.8 : 0.7,
         })
       }
     }
 
-    if (receiptCount > 0) {
-      addHub('/nagradne-igre-sa-fiskalnim-racunima', receiptCount, 'daily', 0.7)
-    }
-    if (freeCount > 0) {
-      addHub('/besplatne-nagradne-igre', freeCount, 'daily', 0.7)
+    for (const hub of Object.values(ENTRY_METHOD_HUBS)) {
+      const count = giveaways.filter(giveaway => matchesQuery(giveaway, hub.query)).length
+      if (count < (hub.minIndexableCount || 1)) continue
+      addHub(hub.path || `/${hub.slug}`, count, 'daily', 0.7)
     }
     if (winnerCount > 0) {
       addHub('/dobitnici', winnerCount, 'weekly', 0.7)
@@ -190,8 +202,8 @@ export default defineSitemapEventHandler(async () => {
       addHub(`/nagradne-igre/${slug}`, platformCounts[index] ?? 0, 'daily', 0.6)
     })
 
-    RETAILERS.forEach((retailer, index) => {
-      addHub(`/trgovinski-lanci/${retailer}`, retailerCounts[index] ?? 0, 'daily', 0.6)
+    retailerCounts.forEach(({ slug, count }) => {
+      addHub(`/trgovinski-lanci/${slug}`, count, 'daily', 0.6)
     })
 
     COUNTRIES.forEach(({ slug }, index) => {
