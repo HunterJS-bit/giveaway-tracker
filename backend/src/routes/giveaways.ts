@@ -113,9 +113,16 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // Get expired giveaways: status is "expired" or the end date has already passed.
 // This route must be declared before "/:id" so "expired" is not treated as an ID.
+// It accepts the same filters as the active feed so small topic hubs can show
+// past campaigns without mixing them into their active ItemList.
 router.get('/expired', asyncHandler(async (req, res) => {
     const limitStr = req.query.limit as string;
     const offsetStr = req.query.offset as string;
+    const categoryFilter = req.query.category as string;
+    const platformFilter = req.query.platform as string;
+    const receiptsFilter = req.query.receipts as string;
+    const freeFilter = req.query.free as string;
+    const retailerFilter = req.query.retailer as string;
     const countryFilter = readCountry(req.query.country);
 
     const now = new Date();
@@ -123,9 +130,26 @@ router.get('/expired', asyncHandler(async (req, res) => {
         eq(giveaways.status, 'expired'),
         lt(giveaways.endDate, now)
     );
-    const combinedWhere = countryFilter
-        ? and(expiredWhere, eq(giveaways.country, countryFilter))
-        : expiredWhere;
+    const filters = [expiredWhere];
+    if (categoryFilter && categoryFilter !== 'All') {
+        filters.push(eq(giveaways.category, categoryFilter));
+    }
+    if (platformFilter && platformFilter !== 'All') {
+        filters.push(eq(giveaways.platform, platformFilter));
+    }
+    if (receiptsFilter === '1' || receiptsFilter === 'true') {
+        filters.push(eq(giveaways.requiresReceipt, true));
+    }
+    if (freeFilter === '1' || freeFilter === 'true') {
+        filters.push(eq(giveaways.isFree, true));
+    }
+    if (retailerFilter) {
+        filters.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (countryFilter) {
+        filters.push(eq(giveaways.country, countryFilter));
+    }
+    const combinedWhere = and(...filters);
 
     const [countResult] = await db.select({ count: count() }).from(giveaways).where(combinedWhere);
     const totalCount = countResult?.count ?? 0;
