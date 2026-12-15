@@ -16,6 +16,7 @@ export const CATEGORY_SLUGS = {
 export const LEGACY_CATEGORY_SLUGS: Record<string, string> = {
     tech: CATEGORY_SLUGS.tech,
     technology: CATEGORY_SLUGS.tech,
+    tehnika: CATEGORY_SLUGS.tech,
     elektronika: CATEGORY_SLUGS.tech,
     tehnologija: CATEGORY_SLUGS.tech,
     beauty: CATEGORY_SLUGS.beauty,
