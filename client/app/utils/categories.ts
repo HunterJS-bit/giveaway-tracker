@@ -5,6 +5,7 @@ import type { Category } from '~/composables/useCategories';
 const CATEGORY_LABELS: Record<string, string> = {
   tech: 'Tehnologija',
   technology: 'Tehnologija',
+  tehnika: 'Tehnika',
   elektronika: 'Tehnologija',
   tehnologija: 'Tehnologija',
   beauty: 'Lepota',
@@ -29,6 +30,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CATEGORY_ICONS: Record<string, string> = {
   tech: '💻',
   technology: '💻',
+  tehnika: '💻',
   elektronika: '💻',
   tehnologija: '💻',
   beauty: '💄',
@@ -54,6 +56,7 @@ const CATEGORY_ICONS: Record<string, string> = {
 export const LEGACY_CATEGORY_SLUGS: Record<string, string> = {
   tech: 'tehnologija',
   technology: 'tehnologija',
+  tehnika: 'tehnologija',
   elektronika: 'tehnologija',
   tehnologija: 'tehnologija',
   beauty: 'lepota',
