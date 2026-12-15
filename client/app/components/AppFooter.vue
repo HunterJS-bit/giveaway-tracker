@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { categoryPath } from '~/utils/categories';
 import { COUNTRY_HUBS, countryPath } from '~/utils/countries';
+import { RETAILER_HUBS } from '~/utils/hubs';
 
 const countries = Object.values(COUNTRY_HUBS);
+const retailerLinks = ['lidl', 'maxi', 'idea', 'roda', 'dm', 'lilly', 'voli']
+  .map(slug => RETAILER_HUBS[slug])
+  .filter(Boolean);
 const { categories, fetchCategories } = useCategories();
 
 onMounted(() => fetchCategories());
@@ -89,6 +93,13 @@ const socials = [
         <ul>
           <li v-for="country in countries" :key="country.slug">
             <NuxtLink :to="countryPath(country.slug)">{{ country.name }}</NuxtLink>
+          </li>
+        </ul>
+
+        <h4 class="footer-subheading">Trgovinski lanci</h4>
+        <ul>
+          <li v-for="retailer in retailerLinks" :key="retailer.slug">
+            <NuxtLink :to="`/trgovinski-lanci/${retailer.slug}`">{{ retailer.label }}</NuxtLink>
           </li>
         </ul>
       </nav>
