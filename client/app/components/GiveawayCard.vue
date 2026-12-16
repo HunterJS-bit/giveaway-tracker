@@ -142,10 +142,14 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
       </NuxtLink>
 
       <div class="media-top">
-        <NuxtLink :to="categoryUrl" class="category-pill">
+        <NuxtLink v-if="categoryLabel" :to="categoryUrl" class="category-pill">
           <span aria-hidden="true">{{ categoryIcon }}</span>
           {{ categoryLabel }}
         </NuxtLink>
+        <span v-else class="category-pill">
+          <span aria-hidden="true">{{ categoryIcon }}</span>
+          Ostalo
+        </span>
         <button
           class="favorite-btn"
           :class="{ 'is-favorite': isFavorite(giveaway.id) }"
@@ -189,6 +193,8 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
       <NuxtLink :to="detailsUrl" class="title-link">
         <h3 class="card-title">{{ giveaway.title }}</h3>
       </NuxtLink>
+
+      <RetailerTags :retailers="giveaway.retailers" compact :limit="2" />
 
       <p v-if="giveaway.winnerName" class="winner-line">
         <span aria-hidden="true">🏆</span>
