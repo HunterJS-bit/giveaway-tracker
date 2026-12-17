@@ -202,15 +202,6 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
       </p>
 
       <div class="card-footer">
-        <span class="entry-count">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-            <path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20" />
-            <circle cx="9" cy="7" r="3.2" />
-            <path d="M22 20v-1.5a4 4 0 0 0-3-3.87M16.5 4.2a3.2 3.2 0 0 1 0 6.1" />
-          </svg>
-          {{ giveaway.entryCount }} prijava
-        </span>
-
         <div class="card-actions">
           <button class="share-btn" aria-label="Podeli nagradnu igru" @click.prevent="shareCard">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
