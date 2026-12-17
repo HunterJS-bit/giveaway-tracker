@@ -629,38 +629,6 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
                   </strong>
                 </li>
               </ul>
-
-              <a
-                v-if="!isExpired && giveaway.entryUrl"
-                :href="giveaway.entryUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn btn-primary btn-full sidebar-cta"
-              >
-                Učestvuj odmah
-              </a>
-
-              <div class="sidebar-share">
-                <button type="button" class="sidebar-icon-btn" aria-label="Podeli" @click="shareGiveaway">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="18" cy="5" r="2.6" />
-                    <circle cx="6" cy="12" r="2.6" />
-                    <circle cx="18" cy="19" r="2.6" />
-                    <path d="m8.3 10.7 7.4-4.3M8.3 13.3l7.4 4.3" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  class="sidebar-icon-btn"
-                  :class="{ active: isFavorite(giveawayId) }"
-                  :aria-label="isFavorite(giveawayId) ? 'Ukloni iz omiljenih' : 'Dodaj u omiljene'"
-                  @click="toggleFavorite(giveawayId)"
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" :fill="isFavorite(giveawayId) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 21s-7.5-4.6-9.7-9.2C.6 8.4 2.5 4.8 6.1 4.1c2-.4 4 .5 5.9 3 1.9-2.5 3.9-3.4 5.9-3 3.6.7 5.5 4.3 3.8 7.7C19.5 16.4 12 21 12 21Z" />
-                  </svg>
-                </button>
-              </div>
             </div>
           </aside>
         </div>
