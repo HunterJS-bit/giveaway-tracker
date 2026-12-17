@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Category } from '~/composables/useCategories';
 import { canonicalCategorySlug, categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
+import { PRIZE_HUBS } from '~/utils/hubs';
 
 interface Giveaway {
   id: string;
@@ -24,6 +25,7 @@ interface Giveaway {
 const route = useRoute();
 const requestedSlug = String(route.params.slug || '');
 const slug = canonicalCategorySlug(requestedSlug);
+const prizeHub = PRIZE_HUBS[slug];
 const config = useRuntimeConfig();
 const siteUrl = String(config.public.siteUrl || '').replace(/\/+$/, '');
 
@@ -90,9 +92,26 @@ setJsonLd('ld-category', () => [
   itemList(`${category.value.name} - nagradne igre`, allGiveaways.value),
 ]);
 
+// High-demand prize hubs keep their category URL but get richer copy, past
+// campaigns and FAQ schema instead of competing duplicate landing pages.
+const apiBase = String(config.public.apiBase || '').replace(/\/+$/, '');
+const { data: expiredData } = await useAsyncData(
+  `category-expired-${slug}`,
+  () => $fetch<{ data: Giveaway[]; totalCount: number }>(`${apiBase}/api/giveaways/expired`, {
+    query: { category: slug, limit: 6 },
+  }).catch(() => ({ data: [], totalCount: 0 })),
+);
+const expired = computed(() => (prizeHub ? expiredData.value?.data ?? [] : []));
+
+if (prizeHub?.faqs?.length) {
+  const { faqPage } = useStructuredData();
+  setJsonLd(`ld-prize-${slug}`, () => faqPage(prizeHub.faqs || []));
+}
+
 // titleTemplate already appends "| Sve Nagradne Igre" globally.
-const seoTitle = computed(() => `${category.value.name} - Nagradne igre`);
+const seoTitle = computed(() => prizeHub?.title || `${category.value.name} - Nagradne igre`);
 const seoDescription = computed(() => {
+  if (prizeHub?.description) return prizeHub.description.slice(0, 160);
   const base = category.value?.description?.trim();
   if (base && base.length > 20) return base.slice(0, 160);
   const name = category.value?.name || slug;
@@ -110,7 +129,11 @@ useSeoMeta({
   twitterCard: 'summary_large_image',
   // An empty category should still be navigable, but it is not useful as a
   // search result until organizers add giveaways to it.
-  robots: computed(() => (initialTotalCount.value === 0 ? 'noindex, follow' : 'index, follow')),
+  robots: computed(() => (
+    initialTotalCount.value < (prizeHub?.minIndexableCount || 1)
+      ? 'noindex, follow'
+      : 'index, follow'
+  )),
 });
 
 useHead({
@@ -160,11 +183,11 @@ const loadMore = async () => {
         </nav>
 
         <div class="hero-card" :style="{ '--cat-color': category?.color || 'var(--primary)' }">
-          <span class="category-icon">{{ category?.icon }}</span>
+          <span class="category-icon">{{ prizeHub?.icon || category?.icon }}</span>
           <div class="hero-copy">
-            <span class="eyebrow">Kategorija</span>
-            <h1 class="category-title">{{ category?.name }} — nagradne igre</h1>
-            <p class="category-description">{{ category?.description }}</p>
+            <span class="eyebrow">{{ prizeHub?.eyebrow || 'Kategorija' }}</span>
+            <h1 class="category-title">{{ prizeHub?.heading || `${category?.name} — nagradne igre` }}</h1>
+            <p class="category-description">{{ prizeHub?.description || category?.description }}</p>
           </div>
           <div class="category-stat">
             <strong>{{ initialTotalCount }}</strong>
@@ -172,6 +195,10 @@ const loadMore = async () => {
           </div>
         </div>
       </div>
+    </section>
+
+    <section v-if="prizeHub?.intro?.length" class="category-intro container">
+      <p v-for="(paragraph, index) in prizeHub.intro" :key="index">{{ paragraph }}</p>
     </section>
 
     <!-- Grid -->
@@ -201,12 +228,32 @@ const loadMore = async () => {
         </button>
       </div>
     </section>
+
+    <template v-if="prizeHub">
+      <HubExpiredSection
+        :items="expired"
+        :title="`Završene ${prizeHub.label.toLowerCase()} nagradne igre`"
+      />
+      <HubGuide
+        :rules="prizeHub.rules || []"
+        :faqs="prizeHub.faqs || []"
+        :brands="prizeHub.brands || []"
+      />
+    </template>
   </div>
 </template>
 
 <style scoped>
 .category-page {
   padding-bottom: 80px;
+}
+
+.category-intro {
+  display: grid;
+  gap: 12px;
+  padding-top: 26px;
+  line-height: 1.7;
+  color: var(--text-muted);
 }
 
 .category-hero {

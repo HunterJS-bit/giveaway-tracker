@@ -33,6 +33,26 @@ interface Giveaway {
   updatedAt?: string;
 }
 
+const normalizePhrase = (value?: string) => (value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[„“”"'`’\s\-–—.,!?;:()\[\]]+/g, '');
+
+const includesPhrase = (haystack?: string, needle?: string) => {
+  const normalizedNeedle = normalizePhrase(needle);
+  return Boolean(normalizedNeedle) && normalizePhrase(haystack).includes(normalizedNeedle);
+};
+
+// Only append a prize when it reads like a concrete reward. Stored prize
+// fields sometimes contain a campaign slogan or a URL instead of a product.
+const isSpecificPrize = (value?: string) => {
+  const prize = (value || '').trim();
+  if (!prize || prize.length > 70) return false;
+  if (/^https?:\/\//i.test(prize)) return false;
+  return !/(nagradn|igra|prijav|učestvuj|ucestvuj|kupi|vodi|pobede|poklanja)/i.test(prize);
+};
+
 const route = useRoute();
 const routeParam = route.params.slug as string;
 const config = useRuntimeConfig();
@@ -169,20 +189,34 @@ const prizeLabel = computed(() =>
   || currentGiveaway.value?.prize
   || '',
 );
-const seoTitle = computed(() => {
+const specificPrize = computed(() => {
+  const prize = currentGiveaway.value?.prize || '';
+  return isSpecificPrize(prize) ? prize.trim() : '';
+});
+// Unique per giveaway: stored title + brand when the brand is missing from it,
+// plus a concrete prize when the stored prize is actually a prize.
+const displayTitle = computed(() => {
   const giveawayData = currentGiveaway.value;
   if (!giveawayData) return 'Nagradna igra';
-  if (prizeLabel.value) return `${giveawayData.title} - Osvoji ${prizeLabel.value}`;
-  // Some stored titles already end in "nagradna igra"; don't repeat it.
-  return /nagradn\w*\s+igra/i.test(giveawayData.title)
-    ? giveawayData.title
-    : `${giveawayData.title} - Nagradna igra`;
+
+  const title = giveawayData.title.trim();
+  const parts: string[] = [];
+  const brand = (giveawayData.brand || '').trim();
+  if (brand && !includesPhrase(title, brand)) parts.push(brand);
+  parts.push(title);
+
+  const prize = specificPrize.value;
+  if (prize && !includesPhrase(parts.join(' '), prize)) {
+    parts.push(`Osvoji ${prize}`);
+  }
+  return parts.join(' — ');
 });
+const seoTitle = displayTitle;
 const seoDescription = computed(() => {
   const giveawayData = currentGiveaway.value;
   if (!giveawayData) return 'Pogledajte detalje ove nagradne igre.';
 
-  const prize = prizeLabel.value ? ` i osvoji ${prizeLabel.value}` : '';
+  const prize = specificPrize.value ? ` i osvoji ${specificPrize.value}` : '';
   const brand = giveawayData.brand ? ` od ${giveawayData.brand}` : '';
   const base = `Učestvuj u nagradnoj igri${prize}${brand}.`;
   const withDeadline = giveawayData.endDate
@@ -236,7 +270,7 @@ const jsonLd = computed(() => {
   return {
     '@context': 'https://schema.org',
     '@type': 'Promotion',
-    name: giveaway?.title,
+    name: displayTitle.value,
     description,
     image: giveaway?.imageUrl,
     url: `${siteUrl}${canonicalPath.value}`,
@@ -323,13 +357,30 @@ const countryHub = computed(() => countryByCode(giveaway.value?.country));
 const countryUrl = computed(() => (countryHub.value ? countryPath(countryHub.value.slug) : ''));
 const countryLabel = computed(() => countryHub.value?.name || giveaway.value?.country || '');
 
+// A short, field-driven summary makes each detail page unique even when the
+// organizer supplied a very short or generic description.
+const detailSummary = computed(() => {
+  const giveawayData = currentGiveaway.value;
+  if (!giveawayData) return '';
+  const brand = giveawayData.brand ? `${giveawayData.brand} ` : '';
+  const category = categoryLabel.value ? ` u kategoriji ${categoryLabel.value}` : '';
+  const country = countryHub.value ? ` (${countryLabel.value})` : '';
+  const entry = giveawayData.requiresReceipt
+    ? 'za učešće je potreban fiskalni račun'
+    : giveawayData.isFree
+      ? 'učešće je besplatno'
+      : 'proveri uslove učešća';
+  const deadline = giveawayData.endDate ? `, do ${formattedEndDate.value}` : '';
+  return `${brand}nagradna igra${category}${country}: ${entry}${deadline}.`;
+});
+
 // Breadcrumb schema mirrors the breadcrumb shown above the detail content.
 const { setJsonLd, breadcrumbs } = useStructuredData();
 setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
   { name: 'Početna', url: '/' },
   { name: 'Nagradne igre', url: '/nagradne-igre' },
   { name: categoryLabel.value || 'Kategorija', url: categoryUrl.value },
-  { name: currentGiveaway.value?.title || 'Nagradna igra' },
+  { name: displayTitle.value },
 ]));
 </script>
 
@@ -351,7 +402,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
-          <span class="current">{{ giveaway.title }}</span>
+          <span class="current">{{ displayTitle }}</span>
         </nav>
 
         <!-- Hero: media + summary -->
@@ -360,7 +411,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
             <NuxtImg
               v-if="!placeholderError"
               :src="displayImage"
-              :alt="`${giveaway.brand ? giveaway.brand + ' - ' : ''}${giveaway.title} - ${categoryLabel} nagradna igra ${giveaway.prize ? 'sa nagradom ' + giveaway.prize : ''}`"
+              :alt="`${displayTitle} - ${categoryLabel} nagradna igra`"
               class="main-image"
               format="webp"
               preload
@@ -409,7 +460,8 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
               </span>
             </div>
 
-            <h1 class="details-title">{{ giveaway.title }}</h1>
+            <h1 class="details-title">{{ displayTitle }}</h1>
+            <p v-if="detailSummary" class="details-summary">{{ detailSummary }}</p>
 
             <div class="summary-meta">
               <div class="meta-box">
@@ -421,6 +473,8 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
                 <strong>{{ giveaway.entryCount }}</strong>
               </div>
             </div>
+
+            <RetailerTags :retailers="giveaway.retailers" />
 <!-- 
             <div class="prize-box">
               <span class="prize-icon" aria-hidden="true">
@@ -849,12 +903,19 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
 }
 
 .details-title {
-  margin-bottom: 20px;
+  margin-bottom: 8px;
   font-size: clamp(28px, 3.1vw, 42px);
   font-weight: 800;
   line-height: 1.12;
   letter-spacing: -0.04em;
   color: var(--heading);
+}
+
+.details-summary {
+  margin-bottom: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-muted);
 }
 
 .summary-meta {
