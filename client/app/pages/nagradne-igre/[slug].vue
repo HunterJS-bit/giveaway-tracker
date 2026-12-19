@@ -2,6 +2,7 @@
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
 import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
 import { countryByCode, countryPath } from '~/utils/countries';
+import { brandPath } from '~/utils/brands';
 
 interface Giveaway {
   id: string;
@@ -12,6 +13,7 @@ interface Giveaway {
   entryUrl: string;
   category: string;
   brand: string;
+  brandId?: string;
   prize?: string;
   prizeValue?: string;
   formattedPrizeValue?: string;
@@ -466,7 +468,17 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
             <div class="summary-meta">
               <div class="meta-box">
                 <span class="meta-label">Organizator</span>
-                <strong>{{ giveaway.brand }}</strong>
+                <strong>
+                  <NuxtLink
+                    v-if="giveaway.brand"
+                    :to="brandPath(giveaway.brandId || giveaway.brand)"
+                    class="brand-link"
+                    :aria-label="`Prikaži sve nagradne igre brenda ${giveaway.brand}`"
+                  >
+                    {{ giveaway.brand }}
+                  </NuxtLink>
+                  <template v-else>—</template>
+                </strong>
               </div>
               <div class="meta-box">
                 <span class="meta-label">Učesnika</span>
@@ -919,6 +931,15 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.brand-link {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.brand-link:hover {
+  text-decoration: underline;
 }
 
 .prize-box {
