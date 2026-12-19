@@ -82,6 +82,7 @@ const socials = [
           <li><NuxtLink to="/">Početna</NuxtLink></li>
           <li><NuxtLink to="/submit">Predloži nagradnu igru</NuxtLink></li>
           <li><NuxtLink to="/nagradne-igre">Sve nagradne igre</NuxtLink></li>
+          <li><NuxtLink to="/brendovi">Brendovi</NuxtLink></li>
           <li><NuxtLink to="/nagradne-igre-sa-fiskalnim-racunima">Sa fiskalnim računima</NuxtLink></li>
           <li><NuxtLink to="/besplatne-nagradne-igre">Besplatne nagradne igre</NuxtLink></li>
           <li><NuxtLink to="/dobitnici">Dobitnici</NuxtLink></li>
