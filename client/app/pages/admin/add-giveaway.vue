@@ -26,9 +26,63 @@
           <input type="text" id="title" v-model="form.title" placeholder="Npr: Osvoji iPhone 15 Pro" />
         </div>
 
-        <div class="form-group">
+        <div class="form-group brand-picker">
           <label for="brand">Brend</label>
-          <input type="text" id="brand" v-model="form.brand" placeholder="Npr: Apple" />
+          <input
+            type="search"
+            id="brand"
+            v-model="brandQuery"
+            placeholder="Pretraži brend ili upiši novi..."
+            autocomplete="off"
+            @input="onBrandInput"
+            @focus="onBrandFocus"
+          />
+
+          <div v-if="brandLoading" class="brand-hint">Pretraga brendova...</div>
+
+          <div v-if="brandOpen && brandQuery && brandOptions.length" class="brand-options">
+            <button
+              v-for="brand in brandOptions"
+              :key="brand.id || brand.name"
+              type="button"
+              class="brand-option"
+              @mousedown.prevent="selectBrand(brand)"
+            >
+              <span>{{ brand.name }}</span>
+              <small>{{ brand.giveawayCount || 0 }} igara</small>
+            </button>
+          </div>
+
+          <div class="brand-actions">
+            <button
+              v-if="selectedBrand"
+              type="button"
+              class="chip-btn selected"
+              @click="clearBrand"
+            >
+              ✓ {{ selectedBrand.name }} · ukloni
+            </button>
+            <button
+              v-else-if="newBrandName"
+              type="button"
+              class="chip-btn selected"
+              @click="clearBrand"
+            >
+              + Novi brend „{{ newBrandName }}“ · ukloni
+            </button>
+            <button
+              v-else-if="brandQuery.trim()"
+              type="button"
+              class="chip-btn"
+              @click="createBrandFromQuery"
+            >
+              + Dodaj novi brend „{{ brandQuery.trim() }}“
+            </button>
+          </div>
+
+          <p class="help-text">
+            Izaberi postojeći brend ili upiši novi — novi brend se kreira automatski kada sačuvaš igru.
+          </p>
         </div>
 
         <div class="form-group">
@@ -256,7 +310,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuth } from '~/composables/useAuth';
 import { useRuntimeConfig } from '#app';
@@ -283,6 +337,7 @@ const { categories, fetchCategories } = useCategories();
 const form = ref({
   title: '',
   brand: '',
+  brandId: '',
   imageUrl: '',
   description: '',
   prize: '',
@@ -309,6 +364,94 @@ const uploadingImage = ref(false);
 const imageUploaded = ref(false);
 const isDragging = ref(false);
 
+interface BrandOption {
+  id: string;
+  name: string;
+  logoUrl?: string | null;
+  giveawayCount?: number;
+}
+
+const brandQuery = ref('');
+const newBrandName = ref('');
+const selectedBrand = ref<BrandOption | null>(null);
+const brandOptions = ref<BrandOption[]>([]);
+const brandOpen = ref(false);
+const brandLoading = ref(false);
+let brandSearchTimer: ReturnType<typeof setTimeout> | undefined;
+let brandRequestId = 0;
+
+const fetchBrandOptions = async (search = '') => {
+  const requestId = ++brandRequestId;
+  brandLoading.value = true;
+
+  try {
+    const response = await $fetch<{ data?: BrandOption[] }>('/api/brands', {
+      baseURL: config.public.apiBase,
+      query: { limit: 20, search: search || undefined },
+    });
+    if (requestId === brandRequestId) brandOptions.value = response?.data || [];
+  } catch {
+    if (requestId === brandRequestId) brandOptions.value = [];
+  } finally {
+    if (requestId === brandRequestId) brandLoading.value = false;
+  }
+};
+
+const onBrandInput = () => {
+  selectedBrand.value = null;
+  newBrandName.value = '';
+  form.value.brandId = '';
+  form.value.brand = brandQuery.value;
+  brandOpen.value = true;
+
+  if (brandSearchTimer) clearTimeout(brandSearchTimer);
+  brandSearchTimer = setTimeout(() => {
+    void fetchBrandOptions(brandQuery.value.trim());
+  }, 180);
+};
+
+const onBrandFocus = () => {
+  brandOpen.value = true;
+  if (!brandOptions.value.length) void fetchBrandOptions(brandQuery.value.trim());
+};
+
+const selectBrand = (brand: BrandOption) => {
+  selectedBrand.value = brand;
+  newBrandName.value = '';
+  brandQuery.value = brand.name;
+  form.value.brand = brand.name;
+  form.value.brandId = brand.id;
+  brandOpen.value = false;
+  brandOptions.value = [];
+  if (brandSearchTimer) clearTimeout(brandSearchTimer);
+};
+
+const createBrandFromQuery = () => {
+  const name = brandQuery.value.trim();
+  if (!name) return;
+
+  selectedBrand.value = null;
+  newBrandName.value = name;
+  form.value.brand = name;
+  form.value.brandId = '';
+  brandOpen.value = false;
+};
+
+const clearBrand = () => {
+  selectedBrand.value = null;
+  newBrandName.value = '';
+  brandQuery.value = '';
+  brandOptions.value = [];
+  brandOpen.value = false;
+  form.value.brand = '';
+  form.value.brandId = '';
+  if (brandSearchTimer) clearTimeout(brandSearchTimer);
+};
+
+onBeforeUnmount(() => {
+  if (brandSearchTimer) clearTimeout(brandSearchTimer);
+});
+
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB (must match backend multer limit)
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 
@@ -316,8 +459,9 @@ onMounted(async () => {
   // Ensure auth status is checked
   await auth.checkAuthStatus();
   
-  // Fetch categories
+  // Fetch categories and the brand list for the picker
   await fetchCategories();
+  void fetchBrandOptions();
   
   // Verify admin role
   if (!auth.isAdmin.value) {
@@ -584,6 +728,81 @@ const handleSubmit = async () => {
   font-size: 0.85rem;
   color: var(--text-muted);
   margin-top: 0.5rem;
+}
+
+.brand-picker {
+  position: relative;
+}
+
+.brand-hint {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.brand-options {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: var(--surface-color, #fff);
+  border: 1px solid var(--border-color, #eaeaea);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+}
+
+.brand-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand-option:hover,
+.brand-option:focus {
+  background: rgba(111, 66, 193, 0.08);
+  outline: none;
+}
+
+.brand-option small {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.brand-actions {
+  margin-top: 0.6rem;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px dashed rgba(111, 66, 193, 0.45);
+  border-radius: 999px;
+  background: rgba(111, 66, 193, 0.06);
+  color: var(--primary-color);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.chip-btn.selected {
+  border-style: solid;
+  background: rgba(111, 66, 193, 0.12);
 }
 
 .upload-dropzone {
