@@ -65,6 +65,7 @@ const compactGiveaway = (g: any) => ({
     imageUrl: g.imageUrl,
     category: g.category,
     brand: g.brand,
+    brandId: g.brandId,
     prizeValue: g.prizeValue,
     formattedPrizeValue: g.formattedPrizeValue,
     currency: g.currency,

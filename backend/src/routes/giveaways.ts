@@ -9,18 +9,19 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { inferPlatform } from '../utils/slug';
 import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
+import { normalizeCountry } from '../utils/countries';
 
 const router = Router();
 
-// Country codes supported by the admin form. Country hubs only ever send one
-// of these, so reject anything else instead of silently returning all rows.
-const COUNTRY_CODES = new Set(['RS', 'BA', 'HR', 'ME', 'MK']);
-
+// Country hubs send ISO-style codes, but older integrations may send a name
+// such as "Hrvatska". Normalize both to the stored code and reject only values
+// we cannot map, instead of silently returning every country.
 const readCountry = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
-    const code = value.trim().toUpperCase();
-    if (!code) return null;
-    if (!COUNTRY_CODES.has(code)) {
+    if (!value.trim()) return null;
+
+    const code = normalizeCountry(value);
+    if (!code) {
         throw new ApiError(400, 'Invalid country');
     }
     return code;
@@ -49,6 +50,8 @@ router.get('/', asyncHandler(async (req, res) => {
     const receiptsFilter = req.query.receipts as string;
     const freeFilter = req.query.free as string;
     const retailerFilter = req.query.retailer as string;
+    const brandFilter = req.query.brand as string;
+    const brandIdFilter = req.query.brandId as string;
     const countryFilter = readCountry(req.query.country);
 
     let orderClause = [desc(giveaways.isFeatured), desc(giveaways.createdAt)];
@@ -77,6 +80,11 @@ router.get('/', asyncHandler(async (req, res) => {
     }
     if (retailerFilter) {
         whereConditions.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (brandIdFilter) {
+        whereConditions.push(eq(giveaways.brandId, brandIdFilter));
+    } else if (brandFilter) {
+        whereConditions.push(sql`lower(${giveaways.brand}) = lower(${brandFilter})`);
     }
     if (countryFilter) {
         whereConditions.push(eq(giveaways.country, countryFilter));
@@ -123,6 +131,8 @@ router.get('/expired', asyncHandler(async (req, res) => {
     const receiptsFilter = req.query.receipts as string;
     const freeFilter = req.query.free as string;
     const retailerFilter = req.query.retailer as string;
+    const brandFilter = req.query.brand as string;
+    const brandIdFilter = req.query.brandId as string;
     const countryFilter = readCountry(req.query.country);
 
     const now = new Date();
@@ -145,6 +155,11 @@ router.get('/expired', asyncHandler(async (req, res) => {
     }
     if (retailerFilter) {
         filters.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (brandIdFilter) {
+        filters.push(eq(giveaways.brandId, brandIdFilter));
+    } else if (brandFilter) {
+        filters.push(sql`lower(${giveaways.brand}) = lower(${brandFilter})`);
     }
     if (countryFilter) {
         filters.push(eq(giveaways.country, countryFilter));
@@ -251,7 +266,7 @@ router.post('/', requireAdmin as any, asyncHandler(async (req, res) => {
         title,
         imageUrl: data.imageUrl,
         description: data.description,
-        country: data.country,
+        country: normalizeCountry(data.country) || 'RS',
         category: data.category,
         entryUrl: data.entryUrl,
         platform: data.platform || inferPlatform(data.entryUrl),
