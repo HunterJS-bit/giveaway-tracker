@@ -9,6 +9,8 @@ import { z } from 'zod';
 import { canonicalCategorySlug } from '../utils/categories';
 import { inferPlatform } from '../utils/slug';
 import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
+import { resolveOrCreateBrand } from '../utils/brands';
+import { normalizeCountry } from '../utils/countries';
 
 const router = Router();
 
@@ -32,6 +34,7 @@ const optionalDate = z.preprocess(blankToUndefined, z.coerce.date().optional());
 const CreateGiveawaySchema = z.object({
     title: optionalText(200),
     brand: optionalText(100),
+    brandId: optionalText(100),
     brandLogoUrl: optionalUrl(),
     imageUrl: optionalUrl(),
     description: optionalText(50000),
@@ -96,18 +99,25 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
     const id = uuidv4();
     const slug = await makeUniqueSlug(title);
 
+    const resolvedBrand = await resolveOrCreateBrand({
+        id: validated.brandId,
+        name: validated.brand,
+        logoUrl: validated.brandLogoUrl,
+    });
+
     const [newGiveaway] = await db.insert(giveaways).values({
         id,
         slug,
         title,
-        brand: validated.brand,
-        brandLogoUrl: validated.brandLogoUrl,
+        brand: resolvedBrand?.name || validated.brand,
+        brandLogoUrl: resolvedBrand?.logoUrl || validated.brandLogoUrl,
+        brandId: resolvedBrand?.id,
         imageUrl: validated.imageUrl,
         description: validated.description,
         prize: validated.prize,
         prizeValue: validated.prizeValue,
         currency: validated.currency,
-        country: validated.country,
+        country: normalizeCountry(validated.country) || 'RS',
         category,
         entryUrl: validated.entryUrl,
         platform: validated.platform || inferPlatform(validated.entryUrl),
