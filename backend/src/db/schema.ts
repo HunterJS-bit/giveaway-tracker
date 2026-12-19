@@ -28,6 +28,20 @@ export const categories = pgTable('categories', {
     };
 });
 
+export const brands = pgTable('brands', {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    logoUrl: text('logo_url'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => {
+    return {
+        slugIdx: uniqueIndex('brand_slug_idx').on(table.slug),
+        nameIdx: index('brand_name_idx').on(table.name),
+    };
+});
+
 export const submissions = pgTable('submissions', {
     id: text('id').primaryKey(),
     url: text('url').notNull(),
@@ -44,6 +58,7 @@ export const giveaways = pgTable('giveaways', {
     title: text('title').notNull(),
     brand: text('brand'),
     brandLogoUrl: text('brand_logo_url'),
+    brandId: text('brand_id').references(() => brands.id),
     imageUrl: text('image_url').notNull(),
     description: text('description').notNull(),
     prize: text('prize'),
@@ -80,6 +95,7 @@ export const giveaways = pgTable('giveaways', {
         receiptIdx: index('giveaway_receipt_idx').on(table.requiresReceipt),
         freeIdx: index('giveaway_free_idx').on(table.isFree),
         winnerIdx: index('giveaway_winner_idx').on(table.winnerName),
+        brandIdIdx: index('giveaway_brand_id_idx').on(table.brandId),
     };
 });
 
