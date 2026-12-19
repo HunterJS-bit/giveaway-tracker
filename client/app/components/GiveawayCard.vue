@@ -5,6 +5,7 @@ import { useToast } from '~/composables/useToast';
 import { useCountdown } from '~/composables/useCountdown';
 import { getCategoryPlaceholderImage } from '~/utils/categoryImages';
 import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categories';
+import { brandPath } from '~/utils/brands';
 
 interface Giveaway {
   id: string;
@@ -15,6 +16,7 @@ interface Giveaway {
   entryUrl: string;
   category: string;
   brand: string;
+  brandId?: string;
   prizeValue: string;
   formattedPrizeValue?: string;
   currency: string;
@@ -183,7 +185,14 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
 
     <div class="card-content">
       <div class="card-topline" v-if="giveaway.brand || (giveaway.prizeValue && giveaway.currency)">
-        <span class="brand-name" v-if="giveaway.brand">{{ giveaway.brand }}</span>
+        <NuxtLink
+          v-if="giveaway.brand"
+          :to="brandPath(giveaway.brandId || giveaway.brand)"
+          class="brand-name"
+          :aria-label="`Prikaži sve nagradne igre brenda ${giveaway.brand}`"
+        >
+          {{ giveaway.brand }}
+        </NuxtLink>
         <span class="prize-value" v-if="giveaway.prizeValue && giveaway.currency">
           <span class="prize-label">Nagrada</span>
           {{ giveaway.formattedPrizeValue || giveaway.prizeValue }} {{ giveaway.currency }}
@@ -426,6 +435,11 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--primary);
+  text-decoration: none;
+}
+
+.brand-name:hover {
+  text-decoration: underline;
 }
 
 .prize-value {
