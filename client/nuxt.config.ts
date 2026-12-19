@@ -20,6 +20,8 @@ export default defineNuxtConfig({
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:3000',
       siteUrl,
       debugErrors: process.env.NUXT_PUBLIC_DEBUG_ERRORS || 'false',
+      // GTM container ID (GTM-XXXX). Keep separate from the GA4 measurement ID.
+      googleTagManagerId: process.env.NUXT_PUBLIC_GTM_ID || '',
       googleAnalyticsId: process.env.NUXT_PUBLIC_GA_ID || '',
       googleSearchConsoleId: process.env.NUXT_PUBLIC_GSC_ID || '',
     }
@@ -111,7 +113,10 @@ export default defineNuxtConfig({
     '/nagradne-igre-sa-fiskalnim-racunima/**': { swr: 300 },
     '/besplatne-nagradne-igre/**': { swr: 300 },
     '/trgovinski-lanci/**': { swr: 300 },
-    '/drzava/**': { swr: 300 },
+    '/brendovi/**': { swr: 300 },
+    // Country inventory changes when admins add/edit giveaways. A stale cached
+    // hub can hide a newly assigned giveaway for minutes, so render it fresh.
+    '/drzava/**': { cache: false },
     '/dobitnici/**': { swr: 300 },
     '/api/**': { swr: 600 }
   },

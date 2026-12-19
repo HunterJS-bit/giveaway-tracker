@@ -29,15 +29,21 @@ useSeoMeta({
 // hreflang targets.
 const pageUrl = computed(() => `${siteUrl}${route.path}`);
 
-// Analytics and Search Console. The configured ID may be a GTM container
-// (GTM-XXXX) or a GA4 measurement ID (G-XXXX); support both.
-const analyticsId = String(config.public.googleAnalyticsId || '').trim();
+// Analytics and Search Console use separate IDs: GTM containers (GTM-XXXX)
+// are loaded via gtm.js, while GA4 measurement IDs (G-XXXX) use gtag.js.
 const gscId = String(config.public.googleSearchConsoleId || '').trim();
-const isGtmId = /^GTM-[A-Z0-9]+$/i.test(analyticsId);
-const isGa4Id = /^G-[A-Z0-9]+$/i.test(analyticsId);
+const legacyAnalyticsId = String(config.public.googleAnalyticsId || '').trim();
 
-// Always load analytics when an ID is configured.
-const analyticsAllowed = computed(() => !!analyticsId);
+// Older deployments put the GTM container ID into NUXT_PUBLIC_GA_ID. Detect it
+// so tracking keeps working until that variable is renamed to NUXT_PUBLIC_GTM_ID.
+const configuredGtmId = String(config.public.googleTagManagerId || '').trim();
+const gtmCandidate = configuredGtmId || (/^GTM-/i.test(legacyAnalyticsId) ? legacyAnalyticsId : '');
+const isGtmId = /^GTM-[A-Z0-9]+$/i.test(gtmCandidate);
+const ga4Id = /^G-[A-Z0-9]+$/i.test(legacyAnalyticsId) ? legacyAnalyticsId : '';
+const trackingId = isGtmId ? gtmCandidate : ga4Id;
+
+// Always load the configured tag when an ID is present, regardless of consent.
+const analyticsAllowed = computed(() => !!trackingId);
 
 useHead(() => {
   const meta: Array<Record<string, string>> = [];
@@ -51,17 +57,17 @@ useHead(() => {
     script.push({
       key: 'gtm',
       // GTM bootstrap. Keep the ID interpolated as a validated token only.
-      innerHTML: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${JSON.stringify(analyticsId)});`,
+      innerHTML: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer',${JSON.stringify(trackingId)});`,
     });
-  } else if (analyticsAllowed.value && isGa4Id) {
+  } else if (analyticsAllowed.value && ga4Id) {
     script.push({
       key: 'ga4-lib',
-      src: `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(analyticsId)}`,
+      src: `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(trackingId)}`,
       async: true,
     });
     script.push({
       key: 'ga4-config',
-      innerHTML: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(analyticsId)});`,
+      innerHTML: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config',${JSON.stringify(trackingId)});`,
     });
   }
 
@@ -82,10 +88,10 @@ setJsonLd('ld-site', () => [organization(), webSite()]);
 
 <template>
   <div class="app-layout">
-    <!-- GTM noscript fallback (only when GTM is configured and consented). -->
+    <!-- GTM noscript fallback (loads with the container, independent of consent UI). -->
     <noscript v-if="analyticsAllowed && isGtmId">
       <iframe
-        :src="`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(analyticsId)}`"
+        :src="`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(trackingId)}`"
         height="0"
         width="0"
         style="display:none;visibility:hidden"
