@@ -1,13 +1,15 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { categories, giveaways } from '../db/schema';
 import { canonicalCategorySlug } from './categories';
+import { normalizeCountry } from './countries';
+import { resolveOrCreateBrand } from './brands';
 import loggerInstance from './logger';
 import { inferPlatform, slugify } from './slug';
 
 /**
- * Backfill the SEO fields for databases that were created before the slug
- * migration.
+ * Backfill SEO and brand fields for databases created before the slug/brand
+ * migrations.
  *
  * Production applies schema changes with `drizzle-kit push`, which only adds
  * the new columns — it never runs the hand-written SQL backfills. This function
@@ -186,8 +188,88 @@ const backfillGiveaways = async (): Promise<void> => {
     }
 };
 
+/** Rewrite legacy country names/slugs to the ISO-style codes used by hubs. */
+const backfillCountries = async (): Promise<void> => {
+    const rows = await db
+        .select({ id: giveaways.id, country: giveaways.country })
+        .from(giveaways);
+
+    let updated = 0;
+
+    for (const row of rows) {
+        const code = normalizeCountry(row.country);
+        if (code && code !== row.country) {
+            await db.update(giveaways)
+                .set({ country: code })
+                .where(eq(giveaways.id, row.id));
+            updated += 1;
+        }
+    }
+
+    if (updated > 0) {
+        loggerInstance.info({ updated }, 'Backfilled giveaway country codes');
+    }
+};
+
+/**
+ * Older giveaways stored the brand as a plain text label. Create a real brand
+ * row for each label and link the giveaways, so /brendovi is populated without
+ * requiring admins to re-enter existing campaigns.
+ */
+const backfillBrands = async (): Promise<void> => {
+    const rows = await db
+        .selectDistinct({
+            brand: giveaways.brand,
+            logoUrl: giveaways.brandLogoUrl,
+        })
+        .from(giveaways)
+        .where(and(
+            sql`${giveaways.brand} is not null`,
+            sql`trim(${giveaways.brand}) <> ''`,
+        ));
+
+    let linked = 0;
+
+    for (const row of rows) {
+        const name = (row.brand || '').trim();
+        if (!name) continue;
+
+        try {
+            const brand = await resolveOrCreateBrand({
+                name,
+                logoUrl: row.logoUrl || undefined,
+            });
+            if (!brand) continue;
+
+            const updated = await db.update(giveaways)
+                .set({
+                    brandId: brand.id,
+                    brand: brand.name,
+                    brandLogoUrl: brand.logoUrl || row.logoUrl || null,
+                })
+                .where(and(
+                    isNull(giveaways.brandId),
+                    sql`lower(${giveaways.brand}) = lower(${name})`,
+                ))
+                .returning({ id: giveaways.id });
+
+            linked += updated.length;
+        } catch (err) {
+            // A single bad legacy label must not prevent the server from
+            // starting or the rest of the brands from being backfilled.
+            loggerInstance.warn({ err, brand: name }, 'Brand backfill failed for label');
+        }
+    }
+
+    if (linked > 0) {
+        loggerInstance.info({ linked }, 'Linked giveaways to brands');
+    }
+};
+
 export const runSeoBackfill = async (): Promise<void> => {
     await backfillCategorySlugs();
     await backfillGiveawayCategories();
     await backfillGiveaways();
+    await backfillCountries();
+    await backfillBrands();
 };
