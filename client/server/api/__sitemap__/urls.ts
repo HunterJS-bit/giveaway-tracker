@@ -18,6 +18,13 @@ interface Category {
   giveawayCount?: number
 }
 
+interface Brand {
+  id?: string
+  slug: string
+  name: string
+  giveawayCount?: number
+}
+
 // Keep each API request bounded; the loop below walks all pages so large feeds
 // are still represented in the sitemap.
 const PAGE_SIZE = 100
@@ -100,9 +107,12 @@ export default defineSitemapEventHandler(async () => {
       .catch(() => 0)
 
   try {
-    const [giveaways, categories, winnerCount] = await Promise.all([
+    const [giveaways, categories, brands, winnerCount] = await Promise.all([
       fetchAllGiveaways(apiBase),
       $fetch<Category[]>(`${apiBase}/api/categories`),
+      $fetch<{ data?: Brand[] }>(`${apiBase}/api/brands`, {
+        query: { limit: 200 },
+      }).catch(() => ({ data: [] as Brand[] })),
       countWinners(),
     ])
 
@@ -127,6 +137,7 @@ export default defineSitemapEventHandler(async () => {
     const urls: SitemapUrlInput[] = [
       { loc: '/', changefreq: 'daily', priority: 1 },
       { loc: '/nagradne-igre', changefreq: 'daily', priority: 0.9 },
+      { loc: '/brendovi', changefreq: 'weekly', priority: 0.7 },
       { loc: '/expired', changefreq: 'daily', priority: 0.6 },
       { loc: '/submit', changefreq: 'monthly', priority: 0.5 },
       { loc: '/about', changefreq: 'monthly', priority: 0.4 },
@@ -205,6 +216,17 @@ export default defineSitemapEventHandler(async () => {
     retailerCounts.forEach(({ slug, count }) => {
       addHub(`/trgovinski-lanci/${slug}`, count, 'daily', 0.6)
     })
+
+    // Brand pages mirror real inventory; skip empty brand rows so crawlers are
+    // never sent to a thin/empty landing page.
+    for (const brand of brands?.data || []) {
+      if (!brand?.slug || (brand.giveawayCount || 0) < 1) continue
+      urls.push({
+        loc: `/brendovi/${brand.slug}`,
+        changefreq: 'weekly',
+        priority: 0.6,
+      })
+    }
 
     COUNTRIES.forEach(({ slug }, index) => {
       const count = countryCounts[index] ?? 0
