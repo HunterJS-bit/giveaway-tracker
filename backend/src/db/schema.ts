@@ -42,6 +42,21 @@ export const brands = pgTable('brands', {
     };
 });
 
+export const blogPosts = pgTable('blog_posts', {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    published: boolean('published').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => {
+    return {
+        slugIdx: uniqueIndex('blog_post_slug_idx').on(table.slug),
+        createdAtIdx: index('blog_post_created_at_idx').on(table.createdAt),
+    };
+});
+
 export const submissions = pgTable('submissions', {
     id: text('id').primaryKey(),
     url: text('url').notNull(),
