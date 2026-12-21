@@ -114,6 +114,9 @@ export default defineNuxtConfig({
     '/besplatne-nagradne-igre/**': { swr: 300 },
     '/trgovinski-lanci/**': { swr: 300 },
     '/brendovi/**': { swr: 300 },
+    // Admin-created blog posts must appear as soon as they are published.
+    '/blog': { cache: false },
+    '/blog/**': { cache: false },
     // Country inventory changes when admins add/edit giveaways. A stale cached
     // hub can hide a newly assigned giveaway for minutes, so render it fresh.
     '/drzava/**': { cache: false },

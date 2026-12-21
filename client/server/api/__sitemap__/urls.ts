@@ -25,6 +25,13 @@ interface Brand {
   giveawayCount?: number
 }
 
+interface BlogPost {
+  id: string
+  slug: string
+  createdAt?: string
+  updatedAt?: string
+}
+
 // Keep each API request bounded; the loop below walks all pages so large feeds
 // are still represented in the sitemap.
 const PAGE_SIZE = 100
@@ -107,12 +114,15 @@ export default defineSitemapEventHandler(async () => {
       .catch(() => 0)
 
   try {
-    const [giveaways, categories, brands, winnerCount] = await Promise.all([
+    const [giveaways, categories, brands, blogPosts, winnerCount] = await Promise.all([
       fetchAllGiveaways(apiBase),
       $fetch<Category[]>(`${apiBase}/api/categories`),
       $fetch<{ data?: Brand[] }>(`${apiBase}/api/brands`, {
         query: { limit: 200 },
       }).catch(() => ({ data: [] as Brand[] })),
+      $fetch<{ data?: BlogPost[] }>(`${apiBase}/api/blog-posts`, {
+        query: { limit: 200 },
+      }).catch(() => ({ data: [] as BlogPost[] })),
       countWinners(),
     ])
 
@@ -138,6 +148,7 @@ export default defineSitemapEventHandler(async () => {
       { loc: '/', changefreq: 'daily', priority: 1 },
       { loc: '/nagradne-igre', changefreq: 'daily', priority: 0.9 },
       { loc: '/brendovi', changefreq: 'weekly', priority: 0.7 },
+      { loc: '/blog', changefreq: 'weekly', priority: 0.7 },
       { loc: '/expired', changefreq: 'daily', priority: 0.6 },
       { loc: '/submit', changefreq: 'monthly', priority: 0.5 },
       { loc: '/about', changefreq: 'monthly', priority: 0.4 },
@@ -181,6 +192,18 @@ export default defineSitemapEventHandler(async () => {
         lastmod: toLastmod(giveaway.updatedAt || giveaway.createdAt),
         changefreq: 'weekly',
         priority: 0.8,
+      })
+    }
+
+    // Published blog posts have their own indexable detail pages. The public
+    // API already excludes drafts, so every returned post belongs here.
+    for (const post of blogPosts?.data || []) {
+      if (!post?.slug) continue
+      urls.push({
+        loc: `/blog/${post.slug}`,
+        lastmod: toLastmod(post.updatedAt || post.createdAt),
+        changefreq: 'monthly',
+        priority: 0.6,
       })
     }
 
