@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
-import { submissions, giveaways, categories } from '../db/schema';
-import { eq, asc, or, sql } from 'drizzle-orm';
+import { submissions, giveaways, categories, blogPosts } from '../db/schema';
+import { eq, asc, desc, or, sql } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
 import { v4 as uuidv4 } from 'uuid';
@@ -11,6 +11,7 @@ import { inferPlatform } from '../utils/slug';
 import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 import { resolveOrCreateBrand } from '../utils/brands';
 import { normalizeCountry } from '../utils/countries';
+import { blogPostExcerpt, makeUniqueBlogPostSlug } from '../utils/blogPosts';
 
 const router = Router();
 
@@ -137,6 +138,90 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
     }).returning();
 
     res.status(201).json(newGiveaway);
+}));
+
+// --- Admin Blog Posts ---
+const CreateBlogPostSchema = z.object({
+    title: z.string().trim().min(1, 'Naslov je obavezan').max(200),
+    body: z.string().trim().min(1, 'Tekst objave je obavezan').max(100000),
+    createdAt: optionalDate,
+    published: z.boolean().default(true),
+});
+
+const UpdateBlogPostSchema = CreateBlogPostSchema;
+
+const blogPostSummary = (post: typeof blogPosts.$inferSelect) => ({
+    ...post,
+    excerpt: blogPostExcerpt(post.body),
+});
+
+router.get('/blog-posts', requireAdmin as any, asyncHandler(async (_req, res) => {
+    const rows = await db.select().from(blogPosts)
+        .orderBy(desc(blogPosts.createdAt), desc(blogPosts.id));
+    res.json(rows.map(blogPostSummary));
+}));
+
+router.get('/blog-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const [post] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+    if (!post) throw new ApiError(404, 'Objava nije pronađena');
+    res.json(post);
+}));
+
+router.post('/blog-posts', requireAdmin as any, asyncHandler(async (req, res) => {
+    const result = CreateBlogPostSchema.safeParse(req.body);
+    if (!result.success) {
+        const issues = result.error.issues.map(i => `${i.path.join('.') || 'form'}: ${i.message}`).join('; ');
+        throw new ApiError(400, `Neispravni podaci: ${issues}`);
+    }
+
+    const validated = result.data;
+    const now = new Date();
+    const [post] = await db.insert(blogPosts).values({
+        id: uuidv4(),
+        slug: await makeUniqueBlogPostSlug(validated.title),
+        title: validated.title,
+        body: validated.body,
+        published: validated.published,
+        createdAt: validated.createdAt ?? now,
+        updatedAt: now,
+    }).returning();
+
+    res.status(201).json(post);
+}));
+
+router.put('/blog-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const result = UpdateBlogPostSchema.safeParse(req.body);
+    if (!result.success) {
+        const issues = result.error.issues.map(i => `${i.path.join('.') || 'form'}: ${i.message}`).join('; ');
+        throw new ApiError(400, `Neispravni podaci: ${issues}`);
+    }
+
+    const validated = result.data;
+    const [post] = await db.update(blogPosts)
+        .set({
+            title: validated.title,
+            body: validated.body,
+            published: validated.published,
+            createdAt: validated.createdAt ?? new Date(),
+            updatedAt: new Date(),
+        })
+        .where(eq(blogPosts.id, id))
+        .returning();
+
+    if (!post) throw new ApiError(404, 'Objava nije pronađena');
+    res.json(post);
+}));
+
+router.delete('/blog-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const [deleted] = await db.delete(blogPosts)
+        .where(eq(blogPosts.id, id))
+        .returning({ id: blogPosts.id });
+
+    if (!deleted) throw new ApiError(404, 'Objava nije pronađena');
+    res.json({ success: true });
 }));
 
 // --- Admin Submissions Management ---
