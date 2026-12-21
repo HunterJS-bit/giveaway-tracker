@@ -1,45 +1,46 @@
 <script setup lang="ts">
-const posts = [
-  {
-    title: 'Kako prepoznati pravu nagradnu igru i izbeći prevaru',
-    excerpt: 'Proverite organizatora, pravila i način na koji se biraju pobednici pre nego što uložite svoje vreme.',
-    category: 'Saveti',
-    date: '12. oktobar 2025.',
-    dateIso: '2025-10-12',
-    readTime: '5 min čitanja',
-    icon: '🛡️',
-    theme: 'sunset'
-  },
-  {
-    title: '7 koraka do boljih šansi za osvajanje nagrade',
-    excerpt: 'Od temeljnog čitanja pravila do praćenja omiljenih brendova — evo šta zaista pravi razliku.',
-    category: 'Vodič',
-    date: '8. oktobar 2025.',
-    dateIso: '2025-10-08',
-    readTime: '4 min čitanja',
-    icon: '🎯',
-    theme: 'berry'
-  },
-  {
-    title: 'Najzanimljivije nagradne igre ovog meseca',
-    excerpt: 'Izdvajamo nagradne igre sa najvrednijim nagradama i najjednostavnijim načinom učešća.',
-    category: 'Pregled',
-    date: '3. oktobar 2025.',
-    dateIso: '2025-10-03',
-    readTime: '6 min čitanja',
-    icon: '🎁',
-    theme: 'blue'
-  }
-];
+interface BlogPostItem {
+  id: string
+  slug: string
+  title: string
+  excerpt: string
+  createdAt: string
+}
 
-// BlogPosting schema for the three cards rendered below. Each card has a
-// matching anchor id so the mainEntityOfPage URL resolves on the page.
+const config = useRuntimeConfig();
+const apiBase = String(config.public.apiBase || '').replace(/\/+$/, '');
+
+const { data } = await useAsyncData('home-blog-posts', () =>
+  $fetch<{ data: BlogPostItem[] }>(`${apiBase}/api/blog-posts`, {
+    query: { limit: 3 },
+  }),
+);
+
+const themes = ['sunset', 'berry', 'blue'];
+const icons = ['📝', '💡', '🎁'];
+
+const formatDate = (value: string) =>
+  new Intl.DateTimeFormat('sr-Latn-RS', { day: 'numeric', month: 'long', year: 'numeric' })
+    .format(new Date(value));
+
+const posts = computed(() => (data.value?.data || []).map((post, index) => ({
+  title: post.title,
+  excerpt: post.excerpt,
+  category: 'Blog',
+  date: formatDate(post.createdAt),
+  dateIso: post.createdAt,
+  url: `/blog/${post.slug}`,
+  icon: icons[index % icons.length],
+  theme: themes[index % themes.length],
+})));
+
+// BlogPosting schema points at the real public post URLs, not homepage anchors.
 const { setJsonLd, blogPostings } = useStructuredData();
-setJsonLd('ld-blog-posts', () => blogPostings(posts));
+setJsonLd('ld-blog-posts', () => blogPostings(posts.value));
 </script>
 
 <template>
-  <section id="blog" class="blog-section section section-soft">
+  <section v-if="posts.length" id="blog" class="blog-section section section-soft">
     <div class="container">
       <div class="section-head">
         <div class="section-head-copy">
@@ -52,7 +53,7 @@ setJsonLd('ld-blog-posts', () => blogPostings(posts));
           <h2 class="section-title">Najnovije sa bloga</h2>
           <p class="section-subtitle">Saveti, vodiči i inspiracija za sve koji vole da osvajaju nagrade.</p>
         </div>
-        <NuxtLink to="/#blog" class="btn btn-outline blog-all">
+        <NuxtLink to="/blog" class="btn btn-outline blog-all">
           Svi članci
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" />
@@ -61,10 +62,10 @@ setJsonLd('ld-blog-posts', () => blogPostings(posts));
       </div>
 
       <div class="blog-grid">
-        <article
+        <NuxtLink
           v-for="(post, index) in posts"
-          :key="post.title"
-          :id="`blog-${index}`"
+          :key="post.id"
+          :to="post.url"
           class="blog-card"
           :style="{ animationDelay: `${index * 70}ms` }"
         >
@@ -78,8 +79,6 @@ setJsonLd('ld-blog-posts', () => blogPostings(posts));
           <div class="blog-body">
             <div class="blog-meta">
               <span>{{ post.date }}</span>
-              <span class="meta-dot" aria-hidden="true"></span>
-              <span>{{ post.readTime }}</span>
             </div>
             <h3 class="blog-title">{{ post.title }}</h3>
             <p class="blog-excerpt">{{ post.excerpt }}</p>
@@ -90,7 +89,7 @@ setJsonLd('ld-blog-posts', () => blogPostings(posts));
               </svg>
             </span>
           </div>
-        </article>
+        </NuxtLink>
       </div>
     </div>
   </section>
@@ -115,6 +114,8 @@ setJsonLd('ld-blog-posts', () => blogPostings(posts));
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  color: inherit;
+  text-decoration: none;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
