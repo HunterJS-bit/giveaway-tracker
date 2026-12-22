@@ -7,42 +7,78 @@
       </div>
       <div class="header-actions">
         <NuxtLink to="/admin/add-giveaway" class="btn primary-btn add-btn">Dodaj Nagradnu Igru</NuxtLink>
+        <NuxtLink to="/admin/add-blog-post" class="btn secondary-btn add-btn">Dodaj Blog Objavu</NuxtLink>
         <button @click="handleLogout" class="btn secondary-btn logout-btn">Odjavi se</button>
       </div>
     </div>
 
-    <div v-if="loading" class="loading-state">
-      <div class="spinner"></div>
-      <p>Loading pending submissions...</p>
-    </div>
+    <template v-if="loading">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading pending submissions...</p>
+      </div>
+    </template>
 
-    <div v-else-if="error" class="error-state">
-      <p>{{ error }}</p>
-      <button @click="fetchSubmissions" class="btn primary-btn">Retry</button>
-    </div>
+    <template v-else>
+      <div v-if="error" class="error-state">
+        <p>{{ error }}</p>
+        <button @click="fetchSubmissions" class="btn primary-btn">Retry</button>
+      </div>
 
-    <div v-else-if="submissions.length === 0" class="empty-state">
-      <p>No pending submissions to review. 🎉</p>
-    </div>
+      <div v-else-if="submissions.length === 0" class="empty-state">
+        <p>No pending submissions to review. 🎉</p>
+      </div>
 
-    <div v-else class="submissions-list">
-      <div v-for="sub in submissions" :key="sub.id" class="submission-card">
-        <div class="submission-info">
-          <span class="url-label">Submitted URL:</span>
-          <a :href="sub.url" target="_blank" rel="noopener noreferrer" class="url-link">{{ sub.url }}</a>
-          <span class="date">{{ new Date(sub.createdAt).toLocaleString() }}</span>
-        </div>
-        
-        <div class="submission-actions">
-          <button @click="approveSubmission(sub.id)" class="btn approve-btn" :disabled="sub.processing">
-            {{ sub.processing ? '...' : 'Approve' }}
-          </button>
-          <button @click="rejectSubmission(sub.id)" class="btn reject-btn" :disabled="sub.processing">
-            {{ sub.processing ? '...' : 'Reject' }}
-          </button>
+      <div v-else class="submissions-list">
+        <div v-for="sub in submissions" :key="sub.id" class="submission-card">
+          <div class="submission-info">
+            <span class="url-label">Submitted URL:</span>
+            <a :href="sub.url" target="_blank" rel="noopener noreferrer" class="url-link">{{ sub.url }}</a>
+            <span class="date">{{ new Date(sub.createdAt).toLocaleString() }}</span>
+          </div>
+
+          <div class="submission-actions">
+            <button @click="approveSubmission(sub.id)" class="btn approve-btn" :disabled="sub.processing">
+              {{ sub.processing ? '...' : 'Approve' }}
+            </button>
+            <button @click="rejectSubmission(sub.id)" class="btn reject-btn" :disabled="sub.processing">
+              {{ sub.processing ? '...' : 'Reject' }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+
+      <section class="blog-admin-section">
+        <div class="blog-section-head">
+          <div>
+            <h2>Blog objave</h2>
+            <p>Upravljaj objavama prikazanim na blogu.</p>
+          </div>
+          <NuxtLink to="/admin/add-blog-post" class="btn primary-btn">Nova objava</NuxtLink>
+        </div>
+
+        <p v-if="blogError" class="blog-error">{{ blogError }}</p>
+
+        <div v-else-if="!blogPosts.length" class="blog-empty">
+          Još nema blog objava. Dodajte prvu objavu pomoću dugmeta iznad.
+        </div>
+
+        <div v-else class="blog-posts-list">
+          <div v-for="post in blogPosts" :key="post.id" class="blog-post-row">
+            <div class="blog-post-info">
+              <NuxtLink :to="`/blog/${post.slug}`" class="blog-post-title">{{ post.title }}</NuxtLink>
+              <span class="date">
+                {{ formatDate(post.createdAt) }} · {{ post.published ? 'Objavljeno' : 'Skica' }}
+              </span>
+            </div>
+            <div class="blog-post-actions">
+              <NuxtLink :to="`/admin/add-blog-post?id=${post.id}`" class="btn edit-btn">Uredi</NuxtLink>
+              <button @click="deletePost(post)" class="btn reject-btn" :disabled="post.processing">Obriši</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
@@ -71,16 +107,27 @@ interface Submission {
   processing?: boolean;
 }
 
+interface BlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  published: boolean;
+  createdAt: string;
+  processing?: boolean;
+}
+
 const submissions = ref<Submission[]>([]);
+const blogPosts = ref<BlogPost[]>([]);
 const loading = ref(true);
 const error = ref('');
+const blogError = ref('');
 
 const auth = useAuth();
 const router = useRouter();
 const config = useRuntimeConfig();
 
 onMounted(async () => {
-  await fetchSubmissions();
+  await Promise.all([fetchSubmissions(), fetchBlogPosts()]);
 });
 
 const fetchSubmissions = async () => {
@@ -99,6 +146,40 @@ const fetchSubmissions = async () => {
     error.value = 'Failed to load submissions. Ensure you have admin privileges.';
   } finally {
     loading.value = false;
+  }
+};
+
+const formatDate = (value: string) =>
+  new Intl.DateTimeFormat('sr-Latn-RS', { day: 'numeric', month: 'long', year: 'numeric' })
+    .format(new Date(value));
+
+const fetchBlogPosts = async () => {
+  blogError.value = '';
+  try {
+    const data = await $fetch<BlogPost[]>('/api/admin/blog-posts', {
+      baseURL: config.public.apiBase,
+      credentials: 'include',
+    });
+    blogPosts.value = data || [];
+  } catch {
+    blogError.value = 'Failed to load blog posts. Ensure you have admin privileges.';
+  }
+};
+
+const deletePost = async (post: BlogPost) => {
+  if (!window.confirm(`Obrisati objavu „${post.title}“?`)) return;
+
+  post.processing = true;
+  try {
+    await $fetch(`/api/admin/blog-posts/${post.id}`, {
+      baseURL: config.public.apiBase,
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    blogPosts.value = blogPosts.value.filter(item => item.id !== post.id);
+  } catch {
+    blogError.value = 'Brisanje objave nije uspelo.';
+    post.processing = false;
   }
 };
 
@@ -264,6 +345,97 @@ const handleLogout = () => {
   font-weight: 600;
 }
 
+.primary-btn {
+  background-color: var(--primary-color, #6366f1);
+  color: #fff;
+}
+
+.blog-admin-section {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border-color, #eaeaea);
+}
+
+.blog-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.blog-section-head h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.4rem;
+  color: var(--text-color, var(--heading));
+}
+
+.blog-section-head p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.blog-error,
+.blog-empty {
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: var(--surface-color, #fff);
+  color: var(--text-muted);
+}
+
+.blog-error {
+  color: #dc2626;
+}
+
+.blog-posts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.blog-post-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface-color, #fff);
+  border: 1px solid var(--border-color, #eaeaea);
+  border-radius: 12px;
+}
+
+.blog-post-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.blog-post-title {
+  color: var(--primary-color, #6366f1);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blog-post-title:hover {
+  text-decoration: underline;
+}
+
+.blog-post-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.edit-btn {
+  background-color: var(--primary-color, #6366f1);
+  color: #fff;
+}
+
 .approve-btn {
   background-color: #10b981;
   color: #fff;
@@ -298,6 +470,19 @@ const handleLogout = () => {
   }
   
   .submission-actions .btn {
+    flex: 1;
+  }
+
+  .blog-post-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .blog-post-actions {
+    width: 100%;
+  }
+
+  .blog-post-actions .btn {
     flex: 1;
   }
 }
