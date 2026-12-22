@@ -23,6 +23,8 @@ interface BlogPostForSchema {
   excerpt: string
   category: string
   dateIso: string
+  /** Public post URL. Falls back to the homepage card anchor for static teasers. */
+  url?: string
 }
 
 /**
@@ -122,7 +124,9 @@ export const useStructuredData = () => {
         datePublished: post.dateIso,
         articleSection: post.category,
         inLanguage: 'sr',
-        mainEntityOfPage: `${siteUrl.value}/#blog-${index}`,
+        mainEntityOfPage: post.url
+          ? (post.url.startsWith('http') ? post.url : `${siteUrl.value}${post.url}`)
+          : `${siteUrl.value}/#blog-${index}`,
         author: { '@id': `${siteUrl.value}/#organization` },
         publisher: { '@id': `${siteUrl.value}/#organization` },
       },
