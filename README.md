@@ -87,7 +87,7 @@ npm run dev
 The frontend uses the following environment variables (see `.env.example`):
 - `NUXT_PUBLIC_API_BASE`: Backend API URL
 - `NUXT_PUBLIC_SITE_URL`: Public site URL for SEO
-- `NUXT_PUBLIC_GTM_ID`: Google Tag Manager container ID (e.g., `GTM-NQW3N2KB`)
+- `NUXT_PUBLIC_GTM_ID`: Google Tag Manager container ID (e.g., `GTM-NNKQQLHR`)
 - `NUXT_PUBLIC_GA_ID`: Google Analytics 4 measurement ID only (e.g., `G-XXXXXXXXXX`)
 - `NUXT_PUBLIC_GSC_ID`: Google Search Console verification code (optional)
 
