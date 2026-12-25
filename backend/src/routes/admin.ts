@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db';
-import { submissions, giveaways, categories, blogPosts } from '../db/schema';
+import { submissions, giveaways, categories, blogPosts, winnerPosts } from '../db/schema';
 import { eq, asc, desc, or, sql } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
@@ -12,6 +12,7 @@ import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 import { resolveOrCreateBrand } from '../utils/brands';
 import { normalizeCountry } from '../utils/countries';
 import { blogPostExcerpt, makeUniqueBlogPostSlug } from '../utils/blogPosts';
+import { winnerPostExcerpt, makeUniqueWinnerPostSlug } from '../utils/winnerPosts';
 
 const router = Router();
 
@@ -221,6 +222,96 @@ router.delete('/blog-posts/:id', requireAdmin as any, asyncHandler(async (req, r
         .returning({ id: blogPosts.id });
 
     if (!deleted) throw new ApiError(404, 'Objava nije pronađena');
+    res.json({ success: true });
+}));
+
+// --- Admin Winner Posts ---
+const CreateWinnerPostSchema = z.object({
+    title: z.string().trim().min(1, 'Naslov je obavezan').max(200),
+    winnerName: z.string().trim().min(1, 'Ime dobitnika je obavezno').max(150),
+    body: z.string().trim().min(1, 'Tekst objave je obavezan').max(100000),
+    giveawayUrl: z.preprocess(blankToUndefined, z.string().trim().max(500).optional().default('')),
+    createdAt: optionalDate,
+    published: z.boolean().default(true),
+});
+
+const UpdateWinnerPostSchema = CreateWinnerPostSchema;
+
+const winnerPostSummary = (post: typeof winnerPosts.$inferSelect) => ({
+    ...post,
+    excerpt: winnerPostExcerpt(post.body),
+});
+
+router.get('/winner-posts', requireAdmin as any, asyncHandler(async (_req, res) => {
+    const rows = await db.select().from(winnerPosts)
+        .orderBy(desc(winnerPosts.createdAt), desc(winnerPosts.id));
+    res.json(rows.map(winnerPostSummary));
+}));
+
+router.get('/winner-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const [post] = await db.select().from(winnerPosts).where(eq(winnerPosts.id, id)).limit(1);
+    if (!post) throw new ApiError(404, 'Objava dobitnika nije pronađena');
+    res.json(post);
+}));
+
+router.post('/winner-posts', requireAdmin as any, asyncHandler(async (req, res) => {
+    const result = CreateWinnerPostSchema.safeParse(req.body);
+    if (!result.success) {
+        const issues = result.error.issues.map(i => `${i.path.join('.') || 'form'}: ${i.message}`).join('; ');
+        throw new ApiError(400, `Neispravni podaci: ${issues}`);
+    }
+
+    const validated = result.data;
+    const now = new Date();
+    const [post] = await db.insert(winnerPosts).values({
+        id: uuidv4(),
+        slug: await makeUniqueWinnerPostSlug(validated.title),
+        title: validated.title,
+        winnerName: validated.winnerName,
+        body: validated.body,
+        giveawayUrl: validated.giveawayUrl || null,
+        published: validated.published,
+        createdAt: validated.createdAt ?? now,
+        updatedAt: now,
+    }).returning();
+
+    res.status(201).json(post);
+}));
+
+router.put('/winner-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const result = UpdateWinnerPostSchema.safeParse(req.body);
+    if (!result.success) {
+        const issues = result.error.issues.map(i => `${i.path.join('.') || 'form'}: ${i.message}`).join('; ');
+        throw new ApiError(400, `Neispravni podaci: ${issues}`);
+    }
+
+    const validated = result.data;
+    const [post] = await db.update(winnerPosts)
+        .set({
+            title: validated.title,
+            winnerName: validated.winnerName,
+            body: validated.body,
+            giveawayUrl: validated.giveawayUrl || null,
+            published: validated.published,
+            createdAt: validated.createdAt ?? new Date(),
+            updatedAt: new Date(),
+        })
+        .where(eq(winnerPosts.id, id))
+        .returning();
+
+    if (!post) throw new ApiError(404, 'Objava dobitnika nije pronađena');
+    res.json(post);
+}));
+
+router.delete('/winner-posts/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const [deleted] = await db.delete(winnerPosts)
+        .where(eq(winnerPosts.id, id))
+        .returning({ id: winnerPosts.id });
+
+    if (!deleted) throw new ApiError(404, 'Objava dobitnika nije pronađena');
     res.json({ success: true });
 }));
 

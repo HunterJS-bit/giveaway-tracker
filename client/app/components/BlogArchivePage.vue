@@ -43,8 +43,9 @@ if (props.page > 1 && (totalCount.value === 0 || props.page > totalPages.value))
 
 const basePath = '/blog';
 const canonicalPath = props.page === 1 ? basePath : `${basePath}/page/${props.page}`;
+// titleTemplate already appends "| Sve Nagradne Igre" globally.
 const pageTitle = computed(() =>
-  props.page === 1 ? 'Blog — Sve Nagradne Igre' : `Blog — strana ${props.page} | Sve Nagradne Igre`,
+  props.page === 1 ? 'Blog' : `Blog — strana ${props.page}`,
 );
 const canonicalUrl = computed(() => `${siteUrl}${canonicalPath}`);
 

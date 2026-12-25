@@ -42,7 +42,7 @@ const formattedDate = computed(() =>
 const safeBody = computed(() => sanitizeHtml(post.value!.body));
 
 useSeoMeta({
-  title: () => `${post.value!.title} | Sve Nagradne Igre`,
+  title: () => post.value!.title,
   ogTitle: () => post.value!.title,
   description,
   ogDescription: description,

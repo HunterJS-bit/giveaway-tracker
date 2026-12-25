@@ -32,11 +32,19 @@ interface BlogPost {
   updatedAt?: string
 }
 
+interface WinnerPost {
+  id: string
+  slug: string
+  createdAt?: string
+  updatedAt?: string
+}
+
 // Keep each API request bounded; the loop below walks all pages so large feeds
 // are still represented in the sitemap.
 const PAGE_SIZE = 100
 const MAX_PAGES = 1000
 const ARCHIVE_PAGE_SIZE = 12
+const WINNER_POST_PAGE_SIZE = 12
 // GiveawayArchivePage and FilteredGiveawayPage both render 24 items per page.
 const FILTER_PAGE_SIZE = 24
 
@@ -102,6 +110,30 @@ const fetchAllGiveaways = async (apiBase: string): Promise<Giveaway[]> => {
   return all
 }
 
+const fetchAllWinnerPosts = async (apiBase: string): Promise<WinnerPost[]> => {
+  const all: WinnerPost[] = []
+
+  for (let pageIndex = 0; pageIndex < MAX_PAGES; pageIndex += 1) {
+    const response = await $fetch<{ data?: WinnerPost[]; totalCount?: number }>(
+      `${apiBase}/api/winner-posts`,
+      {
+        query: {
+          limit: PAGE_SIZE,
+          offset: pageIndex * PAGE_SIZE,
+        },
+      },
+    )
+
+    const batch = Array.isArray(response?.data) ? response.data : []
+    all.push(...batch)
+
+    if (batch.length < PAGE_SIZE) break
+    if (response?.totalCount && all.length >= response.totalCount) break
+  }
+
+  return all
+}
+
 export default defineSitemapEventHandler(async () => {
   const config = useRuntimeConfig()
   const apiBase = config.apiBase || config.public.apiBase || 'http://localhost:3000'
@@ -114,7 +146,7 @@ export default defineSitemapEventHandler(async () => {
       .catch(() => 0)
 
   try {
-    const [giveaways, categories, brands, blogPosts, winnerCount] = await Promise.all([
+    const [giveaways, categories, brands, blogPosts, winnerPosts, winnerCount] = await Promise.all([
       fetchAllGiveaways(apiBase),
       $fetch<Category[]>(`${apiBase}/api/categories`),
       $fetch<{ data?: Brand[] }>(`${apiBase}/api/brands`, {
@@ -123,6 +155,7 @@ export default defineSitemapEventHandler(async () => {
       $fetch<{ data?: BlogPost[] }>(`${apiBase}/api/blog-posts`, {
         query: { limit: 200 },
       }).catch(() => ({ data: [] as BlogPost[] })),
+      fetchAllWinnerPosts(apiBase),
       countWinners(),
     ])
 
@@ -207,6 +240,25 @@ export default defineSitemapEventHandler(async () => {
       })
     }
 
+    // Admin-created winner posts power /dobitnici. The public API excludes
+    // drafts, so expose the hub, its real pagination and each detail page.
+    if (winnerPosts.length > 0) {
+      urls.push({ loc: '/dobitnici', changefreq: 'weekly', priority: 0.7 })
+      const winnerPostPages = Math.ceil(winnerPosts.length / WINNER_POST_PAGE_SIZE)
+      for (let page = 2; page <= winnerPostPages; page += 1) {
+        urls.push({ loc: `/dobitnici/page/${page}`, changefreq: 'weekly', priority: 0.6 })
+      }
+      for (const post of winnerPosts) {
+        if (!post?.slug) continue
+        urls.push({
+          loc: `/dobitnici/${post.slug}`,
+          lastmod: toLastmod(post.updatedAt || post.createdAt),
+          changefreq: 'monthly',
+          priority: 0.6,
+        })
+      }
+    }
+
     if (Array.isArray(categories)) {
       for (const category of categories) {
         if (!category?.slug) continue
@@ -228,8 +280,9 @@ export default defineSitemapEventHandler(async () => {
       if (count < (hub.minIndexableCount || 1)) continue
       addHub(hub.path || `/${hub.slug}`, count, 'daily', 0.7)
     }
+    // The legacy giveaway-based winners feed now lives at /arhiva-dobitnika.
     if (winnerCount > 0) {
-      addHub('/dobitnici', winnerCount, 'weekly', 0.7)
+      addHub('/arhiva-dobitnika', winnerCount, 'weekly', 0.6)
     }
 
     PLATFORMS.forEach(({ slug, platform }, index) => {

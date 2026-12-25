@@ -120,7 +120,10 @@ export default defineNuxtConfig({
     // Country inventory changes when admins add/edit giveaways. A stale cached
     // hub can hide a newly assigned giveaway for minutes, so render it fresh.
     '/drzava/**': { cache: false },
-    '/dobitnici/**': { swr: 300 },
+    // Winner posts are admin-created, so render them fresh on publication.
+    '/dobitnici': { cache: false },
+    '/dobitnici/**': { cache: false },
+    '/arhiva-dobitnika/**': { swr: 300 },
     '/api/**': { swr: 600 }
   },
   nitro: {

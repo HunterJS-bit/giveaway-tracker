@@ -21,10 +21,26 @@ jobs:
       REGISTRY: ghcr.io
       IMAGE_NAME: hunterjs-bit/giveaway-frontend
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      GTM_ID: ${{ vars.GTM_ID || 'GTM-NQW3N2KB' }}
 
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+
+      # Older deployments stored a GTM-XXXX ID in NUXT_PUBLIC_GA_ID. Ignore it
+      # now that GTM uses its own variable; only pass real GA4 G-XXXX IDs there.
+      - name: Resolve analytics IDs
+        id: analytics
+        env:
+          GA_SECRET: ${{ secrets.NUXT_PUBLIC_GA_ID }}
+        run: |
+          if [[ "$GA_SECRET" =~ ^G-[A-Z0-9]+$ ]]; then
+            echo "ga4_id=$GA_SECRET" >> "$GITHUB_OUTPUT"
+            echo "GA4 measurement ID configured (G-*)."
+          else
+            echo "ga4_id=" >> "$GITHUB_OUTPUT"
+            echo "No GA4 G-* ID configured; GTM container is loaded via NUXT_PUBLIC_GTM_ID."
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -42,7 +58,8 @@ jobs:
         env:
           NUXT_PUBLIC_SITE_URL: https://svenagradneigre.rs
           NUXT_PUBLIC_API_BASE: ${{ vars.API_BASE_URL }}
-          NUXT_PUBLIC_GA_ID: ${{ secrets.NUXT_PUBLIC_GA_ID }}
+          NUXT_PUBLIC_GTM_ID: ${{ env.GTM_ID }}
+          NUXT_PUBLIC_GA_ID: ${{ steps.analytics.outputs.ga4_id }}
           NUXT_PUBLIC_GSC_ID: ${{ secrets.NUXT_PUBLIC_GSC_ID }}
         run: |
           cd client
@@ -80,8 +97,32 @@ jobs:
           build-args: |
             NUXT_PUBLIC_SITE_URL=https://svenagradneigre.rs
             NUXT_PUBLIC_API_BASE=${{ vars.API_BASE_URL }}
-            NUXT_PUBLIC_GA_ID=${{ secrets.NUXT_PUBLIC_GA_ID }}
+            NUXT_PUBLIC_GTM_ID=${{ env.GTM_ID }}
+            NUXT_PUBLIC_GA_ID=${{ steps.analytics.outputs.ga4_id }}
             NUXT_PUBLIC_GSC_ID=${{ secrets.NUXT_PUBLIC_GSC_ID }}
+
+      # Both workflows run on push, so wait until the backend serves the new API
+      # before pointing the frontend at it (new filters, winner posts, etc.).
+      - name: Wait for backend API with winner posts support
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "::error::API_BASE_URL is not set"
+            exit 1
+          fi
+          MAX_RETRIES=40
+          RETRY=0
+          until curl -fsS --max-time 5 "${API_BASE_URL}/api/winner-posts" > /dev/null; do
+            RETRY=$((RETRY + 1))
+            if [ "$RETRY" -ge "$MAX_RETRIES" ]; then
+              echo "::error::Backend /api/winner-posts was not ready after 10 minutes"
+              exit 1
+            fi
+            echo "Waiting for backend API ($RETRY/$MAX_RETRIES)..."
+            sleep 15
+          done
+          echo "Backend API is ready."
 
       - name: Update Environment Variables in Dokploy
         env:
@@ -97,7 +138,7 @@ jobs:
               -H "Content-Type: application/json" \
               -d "{
                 \"applicationId\": \"$DOKPLOY_APP_ID\",
-                \"env\": \"NUXT_PUBLIC_API_BASE=${{ vars.API_BASE_URL }}\nNUXT_PUBLIC_SITE_URL=https://svenagradneigre.rs\nNUXT_PUBLIC_DEBUG_ERRORS=${{ vars.DEBUG_ERRORS }}\nNUXT_PUBLIC_GA_ID=${{ secrets.NUXT_PUBLIC_GA_ID }}\nNUXT_PUBLIC_GSC_ID=${{ secrets.NUXT_PUBLIC_GSC_ID }}\nNODE_ENV=production\"
+                \"env\": \"NUXT_PUBLIC_API_BASE=${{ vars.API_BASE_URL }}\nNUXT_PUBLIC_SITE_URL=https://svenagradneigre.rs\nNUXT_PUBLIC_DEBUG_ERRORS=${{ vars.DEBUG_ERRORS }}\nNUXT_PUBLIC_GTM_ID=${{ env.GTM_ID }}\nNUXT_PUBLIC_GOOGLE_TAG_MANAGER_ID=${{ env.GTM_ID }}\nNUXT_PUBLIC_GA_ID=${{ steps.analytics.outputs.ga4_id }}\nNUXT_PUBLIC_GSC_ID=${{ secrets.NUXT_PUBLIC_GSC_ID }}\nNODE_ENV=production\"
               }"
           else
             echo "Error: DOKPLOY_URL, DOKPLOY_API_KEY, or DOKPLOY_APP_ID not configured"

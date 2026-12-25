@@ -21,6 +21,7 @@ import uploadRoutes from './routes/upload';
 import contactRoutes from './routes/contact';
 import brandsRoutes from './routes/brands';
 import blogPostsRoutes from './routes/blogPosts';
+import winnerPostsRoutes from './routes/winnerPosts';
 import { runSeoBackfill } from './utils/backfill';
 
 dotenv.config();
@@ -126,6 +127,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/brands', brandsRoutes);
 app.use('/api/blog-posts', blogPostsRoutes);
+app.use('/api/winner-posts', winnerPostsRoutes);
 app.use('/', (req, res) => {
     res.status(404).json({ msg: 'GiveAway API v1.1.0' });
 });

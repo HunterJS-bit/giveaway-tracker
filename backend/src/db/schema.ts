@@ -57,6 +57,24 @@ export const blogPosts = pgTable('blog_posts', {
     };
 });
 
+export const winnerPosts = pgTable('winner_posts', {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    winnerName: text('winner_name').notNull(),
+    body: text('body').notNull(),
+    // Optional link to the giveaway the winner entered (full URL or /nagradne-igre/...).
+    giveawayUrl: text('giveaway_url'),
+    published: boolean('published').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => {
+    return {
+        slugIdx: uniqueIndex('winner_post_slug_idx').on(table.slug),
+        createdAtIdx: index('winner_post_created_at_idx').on(table.createdAt),
+    };
+});
+
 export const submissions = pgTable('submissions', {
     id: text('id').primaryKey(),
     url: text('url').notNull(),

@@ -8,6 +8,7 @@
       <div class="header-actions">
         <NuxtLink to="/admin/add-giveaway" class="btn primary-btn add-btn">Dodaj Nagradnu Igru</NuxtLink>
         <NuxtLink to="/admin/add-blog-post" class="btn secondary-btn add-btn">Dodaj Blog Objavu</NuxtLink>
+        <NuxtLink to="/admin/add-winner-post" class="btn secondary-btn add-btn">Dodaj Dobitnika</NuxtLink>
         <button @click="handleLogout" class="btn secondary-btn logout-btn">Odjavi se</button>
       </div>
     </div>
@@ -78,6 +79,39 @@
           </div>
         </div>
       </section>
+
+      <section class="blog-admin-section">
+        <div class="blog-section-head">
+          <div>
+            <h2>Objave dobitnika</h2>
+            <p>Upravljaj objavama prikazanim na stranici /dobitnici.</p>
+          </div>
+          <NuxtLink to="/admin/add-winner-post" class="btn primary-btn">Nova objava dobitnika</NuxtLink>
+        </div>
+
+        <p v-if="winnerPostError" class="blog-error">{{ winnerPostError }}</p>
+
+        <div v-else-if="!winnerPosts.length" class="blog-empty">
+          Još nema objava dobitnika. Dodajte prvu objavu pomoću dugmeta iznad.
+        </div>
+
+        <div v-else class="blog-posts-list">
+          <div v-for="post in winnerPosts" :key="post.id" class="blog-post-row">
+            <div class="blog-post-info">
+              <NuxtLink :to="`/dobitnici/${post.slug}`" class="blog-post-title">
+                {{ post.winnerName }} — {{ post.title }}
+              </NuxtLink>
+              <span class="date">
+                {{ formatDate(post.createdAt) }} · {{ post.published ? 'Objavljeno' : 'Skica' }}
+              </span>
+            </div>
+            <div class="blog-post-actions">
+              <NuxtLink :to="`/admin/add-winner-post?id=${post.id}`" class="btn edit-btn">Uredi</NuxtLink>
+              <button @click="deleteWinnerPost(post)" class="btn reject-btn" :disabled="post.processing">Obriši</button>
+            </div>
+          </div>
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -116,18 +150,30 @@ interface BlogPost {
   processing?: boolean;
 }
 
+interface WinnerPost {
+  id: string;
+  slug: string;
+  title: string;
+  winnerName: string;
+  published: boolean;
+  createdAt: string;
+  processing?: boolean;
+}
+
 const submissions = ref<Submission[]>([]);
 const blogPosts = ref<BlogPost[]>([]);
+const winnerPosts = ref<WinnerPost[]>([]);
 const loading = ref(true);
 const error = ref('');
 const blogError = ref('');
+const winnerPostError = ref('');
 
 const auth = useAuth();
 const router = useRouter();
 const config = useRuntimeConfig();
 
 onMounted(async () => {
-  await Promise.all([fetchSubmissions(), fetchBlogPosts()]);
+  await Promise.all([fetchSubmissions(), fetchBlogPosts(), fetchWinnerPosts()]);
 });
 
 const fetchSubmissions = async () => {
@@ -179,6 +225,36 @@ const deletePost = async (post: BlogPost) => {
     blogPosts.value = blogPosts.value.filter(item => item.id !== post.id);
   } catch {
     blogError.value = 'Brisanje objave nije uspelo.';
+    post.processing = false;
+  }
+};
+
+const fetchWinnerPosts = async () => {
+  winnerPostError.value = '';
+  try {
+    const data = await $fetch<WinnerPost[]>('/api/admin/winner-posts', {
+      baseURL: config.public.apiBase,
+      credentials: 'include',
+    });
+    winnerPosts.value = data || [];
+  } catch {
+    winnerPostError.value = 'Failed to load winner posts. Ensure you have admin privileges.';
+  }
+};
+
+const deleteWinnerPost = async (post: WinnerPost) => {
+  if (!window.confirm(`Obrisati objavu dobitnika „${post.winnerName} — ${post.title}“?`)) return;
+
+  post.processing = true;
+  try {
+    await $fetch(`/api/admin/winner-posts/${post.id}`, {
+      baseURL: config.public.apiBase,
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    winnerPosts.value = winnerPosts.value.filter(item => item.id !== post.id);
+  } catch {
+    winnerPostError.value = 'Brisanje objave dobitnika nije uspelo.';
     post.processing = false;
   }
 };

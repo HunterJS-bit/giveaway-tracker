@@ -294,7 +294,7 @@
             />
           </div>
         </div>
-        <p class="help-text">Kada uneseš dobitnika, igra se prikazuje na stranici /dobitnici.</p>
+        <p class="help-text">Kada uneseš dobitnika, igra se prikazuje u arhivi dobitnika (/arhiva-dobitnika).</p>
       </div>
 
       <div v-if="error" class="error-msg">{{ error }}</div>

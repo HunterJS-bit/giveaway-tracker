@@ -36,6 +36,14 @@ const props = withDefaults(defineProps<{
   emptyText?: string;
   emptyLink?: string;
   emptyLinkLabel?: string;
+  /** Customize labels when the feed is not a standard active-giveaway hub. */
+  feedTitle?: string;
+  countLabelSingular?: string;
+  countLabelPlural?: string;
+  breadcrumbParentLabel?: string;
+  breadcrumbParentPath?: string;
+  feedLinkPath?: string;
+  feedLinkLabel?: string;
 }>(), {
   eyebrow: 'Filter',
   icon: '🎁',
@@ -48,6 +56,13 @@ const props = withDefaults(defineProps<{
   emptyText: 'Trenutno nema nagradnih igara koje odgovaraju ovom filteru. Pogledaj sve aktivne nagradne igre.',
   emptyLink: '/nagradne-igre',
   emptyLinkLabel: 'Sve nagradne igre',
+  feedTitle: 'Aktivne nagradne igre',
+  countLabelSingular: 'nagradna igra',
+  countLabelPlural: 'nagradnih igara',
+  breadcrumbParentLabel: 'Nagradne igre',
+  breadcrumbParentPath: '/nagradne-igre',
+  feedLinkPath: '/nagradne-igre',
+  feedLinkLabel: 'Sve nagradne igre',
 });
 
 const config = useRuntimeConfig();
@@ -118,7 +133,7 @@ const { setJsonLd, breadcrumbs, itemList } = useStructuredData();
 setJsonLd(`ld-filtered-${props.canonicalPath}`, () => [
   breadcrumbs([
     { name: 'Početna', url: '/' },
-    { name: 'Nagradne igre', url: '/nagradne-igre' },
+    { name: props.breadcrumbParentLabel, url: props.breadcrumbParentPath },
     { name: props.heading, url: props.canonicalPath },
     ...(props.page > 1 ? [{ name: `Strana ${props.page}`, url: props.canonicalPath }] : []),
   ]),
@@ -139,7 +154,7 @@ const pageHref = (target: number) =>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
-          <NuxtLink to="/nagradne-igre">Nagradne igre</NuxtLink>
+          <NuxtLink :to="breadcrumbParentPath">{{ breadcrumbParentLabel }}</NuxtLink>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <path d="m9 6 6 6-6 6" />
           </svg>
@@ -155,7 +170,7 @@ const pageHref = (target: number) =>
           </div>
           <div class="hero-count">
             <strong>{{ totalCount }}</strong>
-            <span>{{ totalCount === 1 ? 'nagradna igra' : 'nagradnih igara' }}</span>
+            <span>{{ totalCount === 1 ? countLabelSingular : countLabelPlural }}</span>
           </div>
         </div>
       </div>
@@ -167,8 +182,8 @@ const pageHref = (target: number) =>
 
     <section class="filter-feed container">
       <div class="feed-head">
-        <h2 class="section-title">{{ page === 1 ? 'Aktivne nagradne igre' : `Strana ${page}` }}</h2>
-        <NuxtLink to="/nagradne-igre" class="btn btn-outline">Sve nagradne igre</NuxtLink>
+        <h2 class="section-title">{{ page === 1 ? feedTitle : `Strana ${page}` }}</h2>
+        <NuxtLink :to="feedLinkPath" class="btn btn-outline">{{ feedLinkLabel }}</NuxtLink>
       </div>
 
       <GiveawayFeed

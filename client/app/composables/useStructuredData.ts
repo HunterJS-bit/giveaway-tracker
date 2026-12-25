@@ -111,9 +111,9 @@ export const useStructuredData = () => {
     })),
   })
 
-  const blogPostings = (posts: BlogPostForSchema[]) => ({
+  const blogPostings = (posts: BlogPostForSchema[], listName = 'Najnovije sa bloga') => ({
     '@type': 'ItemList',
-    name: 'Najnovije sa bloga',
+    name: listName,
     itemListElement: posts.map((post, index) => ({
       '@type': 'ListItem',
       position: index + 1,
