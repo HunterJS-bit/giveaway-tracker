@@ -35,13 +35,20 @@ export default defineNuxtConfig({
     }
   },
   app: {
-    pageTransition: { name: 'page', mode: 'out-in' },
+    // Default transition mode keeps the previous page mounted until the next
+    // page's async setup resolves, so <main> never unmounts to an empty shell.
+    pageTransition: { name: 'page' },
     head: {
       htmlAttrs: {
         lang: 'sr'
       },
       title: 'Nagradne igre na jednom mestu',
-      titleTemplate: '%s | Sve Nagradne Igre',
+      // Function template guarantees a non-empty title even if a page title is
+      // temporarily undefined — never renders a bare "| Sve Nagradne Igre".
+      titleTemplate: (title?: string) =>
+        title && title.trim()
+          ? `${title.trim()} | Sve Nagradne Igre`
+          : 'Sve Nagradne Igre — aktuelne nagradne igre',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
@@ -68,7 +75,6 @@ export default defineNuxtConfig({
     '@nuxtjs/color-mode',
     '@nuxt/image',
     '@nuxt/fonts',
-    'nuxt-delay-hydration',
     '@nuxtjs/sitemap'
   ],
   site: {
@@ -94,9 +100,6 @@ export default defineNuxtConfig({
     families: [
       { name: 'Figtree', provider: 'google' }
     ]
-  },
-  delayHydration: {
-    mode: 'init' // Delays hydration until interaction to maximize Lighthouse score
   },
   colorMode: {
     classSuffix: ''
