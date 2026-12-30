@@ -99,7 +99,7 @@
           <div v-for="post in winnerPosts" :key="post.id" class="blog-post-row">
             <div class="blog-post-info">
               <NuxtLink :to="`/dobitnici/${post.slug}`" class="blog-post-title">
-                {{ post.winnerName }} — {{ post.title }}
+                {{ post.title }}
               </NuxtLink>
               <span class="date">
                 {{ formatDate(post.createdAt) }} · {{ post.published ? 'Objavljeno' : 'Skica' }}
@@ -154,7 +154,6 @@ interface WinnerPost {
   id: string;
   slug: string;
   title: string;
-  winnerName: string;
   published: boolean;
   createdAt: string;
   processing?: boolean;
@@ -243,7 +242,7 @@ const fetchWinnerPosts = async () => {
 };
 
 const deleteWinnerPost = async (post: WinnerPost) => {
-  if (!window.confirm(`Obrisati objavu dobitnika „${post.winnerName} — ${post.title}“?`)) return;
+  if (!window.confirm(`Obrisati objavu dobitnika „${post.title}“?`)) return;
 
   post.processing = true;
   try {

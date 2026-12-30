@@ -25,9 +25,9 @@ router.get('/', asyncHandler(async (req, res) => {
         id: winnerPosts.id,
         slug: winnerPosts.slug,
         title: winnerPosts.title,
-        winnerName: winnerPosts.winnerName,
         body: winnerPosts.body,
         giveawayUrl: winnerPosts.giveawayUrl,
+        announcementUrl: winnerPosts.announcementUrl,
         createdAt: winnerPosts.createdAt,
         updatedAt: winnerPosts.updatedAt,
     })

@@ -156,6 +156,17 @@
           <input type="text" id="prize" v-model="form.prize" placeholder="Npr: iPhone 15 Pro" />
         </div>
 
+        <div class="form-group">
+          <label for="rewards">Nagrade (tagovi)</label>
+          <input
+            type="text"
+            id="rewards"
+            v-model="form.rewards"
+            placeholder="Npr: iPhone, putovanje, poklon kartica"
+          />
+          <p class="help-text">Odvoji zapetama. Klikom na tag na stranici nagradne igre prikazuju se sve igre sa tom nagradom.</p>
+        </div>
+
         <div class="form-row">
           <div class="form-group">
             <label for="prizeValue">Vrednost</label>
@@ -341,6 +352,7 @@ const form = ref({
   imageUrl: '',
   description: '',
   prize: '',
+  rewards: '',
   prizeValue: 0,
   currency: 'RSD',
   country: 'RS',

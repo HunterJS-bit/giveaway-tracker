@@ -5,10 +5,10 @@ interface WinnerPost {
   id: string
   slug: string
   title: string
-  winnerName: string
   body: string
   excerpt: string
   giveawayUrl?: string | null
+  announcementUrl?: string | null
   createdAt: string
   updatedAt?: string
 }
@@ -44,11 +44,12 @@ const formattedDate = computed(() =>
     .format(new Date(post.value!.createdAt)),
 );
 const safeBody = computed(() => sanitizeHtml(post.value!.body));
-const giveawayLink = computed(() => safeWinnerLink(post.value!.giveawayUrl));
+const giveawayLink = computed(() => safeWinnerLink(post.value?.giveawayUrl));
+const announcementLink = computed(() => safeWinnerLink(post.value?.announcementUrl));
 
 useSeoMeta({
-  title: () => `${post.value!.winnerName} — ${post.value!.title}`,
-  ogTitle: () => `${post.value!.winnerName} — ${post.value!.title}`,
+  title: () => post.value!.title,
+  ogTitle: () => post.value!.title,
   description,
   ogDescription: description,
   ogUrl: canonicalUrl,
@@ -71,7 +72,7 @@ setJsonLd('ld-winner-post', () => [
   ]),
   {
     '@type': 'BlogPosting',
-    headline: `${post.value!.winnerName} — ${post.value!.title}`,
+    headline: post.value!.title,
     description: description.value,
     datePublished: post.value!.createdAt,
     dateModified: post.value!.updatedAt || post.value!.createdAt,
@@ -99,11 +100,6 @@ setJsonLd('ld-winner-post', () => [
         <span class="eyebrow">🏆 Objava dobitnika</span>
         <h1>{{ post.title }}</h1>
 
-        <div class="winner-highlight">
-          <span aria-hidden="true">🏆</span>
-          <span>Dobitnik: <strong>{{ post.winnerName }}</strong></span>
-        </div>
-
         <div class="post-meta">
           <time :datetime="post.createdAt">{{ formattedDate }}</time>
           <span aria-hidden="true">•</span>
@@ -117,10 +113,7 @@ setJsonLd('ld-winner-post', () => [
 
       <aside class="post-aside">
         <h2>Detalji objave</h2>
-        <p>
-          Pobednik: <strong>{{ post.winnerName }}</strong><br>
-          Objavljeno: {{ formattedDate }}
-        </p>
+        <p>Objavljeno: {{ formattedDate }}</p>
         <a
           v-if="giveawayLink"
           :href="giveawayLink"
@@ -129,6 +122,15 @@ setJsonLd('ld-winner-post', () => [
           class="btn btn-primary aside-link"
         >
           Pogledaj nagradnu igru ↗
+        </a>
+        <a
+          v-if="announcementLink"
+          :href="announcementLink"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline aside-link announcement-link"
+        >
+          Originalna objava ↗
         </a>
         <NuxtLink to="/dobitnici" class="btn btn-outline aside-link">Svi dobitnici</NuxtLink>
         <NuxtLink to="/arhiva-dobitnika" class="aside-archive-link">
@@ -186,18 +188,6 @@ setJsonLd('ld-winner-post', () => [
   font-size: clamp(30px, 5vw, 46px);
   line-height: 1.18;
   color: var(--heading);
-}
-
-.winner-highlight {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 18px;
-  padding: 9px 16px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--accent-soft, #fff6e2);
-  color: var(--heading);
-  font-size: 14px;
 }
 
 .post-meta {
@@ -304,6 +294,11 @@ setJsonLd('ld-winner-post', () => [
 .btn-primary {
   background: var(--primary);
   color: #fff;
+}
+
+.announcement-link {
+  color: var(--heading);
+  border-color: var(--primary);
 }
 
 .aside-archive-link {

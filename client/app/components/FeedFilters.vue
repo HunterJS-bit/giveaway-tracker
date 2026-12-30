@@ -83,7 +83,7 @@ const setSort = (event: Event) => {
             :value="searchQuery"
             type="text"
             class="search-input"
-            placeholder="Pretraži nagradne igre, brendove..."
+            placeholder="Pretraži nagradne igre, brendove, nagrade..."
             aria-label="Pretraži nagradne igre"
             @input="handleSearchInput"
           />
