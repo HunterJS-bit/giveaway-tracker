@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
-import { submissions, giveaways, categories, blogPosts, winnerPosts } from '../db/schema';
-import { eq, asc, desc, or, sql } from 'drizzle-orm';
+import { submissions, giveaways, categories, blogPosts, winnerPosts, comments, giveawayRewards } from '../db/schema';
+import { eq, asc, desc, and, or, sql, count } from 'drizzle-orm';
 import { requireAdmin } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,11 +9,11 @@ import { z } from 'zod';
 import { canonicalCategorySlug } from '../utils/categories';
 import { inferPlatform } from '../utils/slug';
 import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
-import { resolveOrCreateBrand } from '../utils/brands';
+import { resolveOrCreateBrand, attachBrandSlugs } from '../utils/brands';
 import { normalizeCountry } from '../utils/countries';
 import { blogPostExcerpt, makeUniqueBlogPostSlug } from '../utils/blogPosts';
 import { winnerPostExcerpt, makeUniqueWinnerPostSlug } from '../utils/winnerPosts';
-import { setGiveawayRewards } from '../utils/rewards';
+import { setGiveawayRewards, getRewardsForGiveawayIds } from '../utils/rewards';
 
 const router = Router();
 
@@ -34,6 +34,9 @@ const optionalUrl = (fallback = '') =>
 
 const optionalDate = z.preprocess(blankToUndefined, z.coerce.date().optional());
 
+const nullableText = (max: number) =>
+    z.preprocess(blankToUndefined, z.string().trim().max(max).nullable().optional().default(null));
+
 const CreateGiveawaySchema = z.object({
     title: optionalText(200),
     brand: optionalText(100),
@@ -41,7 +44,7 @@ const CreateGiveawaySchema = z.object({
     brandLogoUrl: optionalUrl(),
     imageUrl: optionalUrl(),
     description: optionalText(50000),
-    prize: optionalText(200),
+    prize: optionalText(2000),
     prizeValue: z.preprocess(blankToUndefined, z.coerce.number().nonnegative().optional().default(0)),
     currency: optionalText(10, 'RSD'),
     country: optionalText(10, 'RS'),
@@ -58,6 +61,14 @@ const CreateGiveawaySchema = z.object({
     rewards: z.union([z.array(z.string()), z.string()]).optional(),
     winnerName: optionalText(150),
     winnerAnnouncedAt: optionalDate,
+    status: z.preprocess(blankToUndefined, z.enum(['active', 'expired']).optional()),
+    howToEnter: nullableText(5000),
+    entryMechanic: nullableText(500),
+    ageLimit: nullableText(100),
+    residencyLimit: nullableText(300),
+    winnerAnnouncementInfo: nullableText(1000),
+    officialRulesUrl: optionalUrl(),
+    lastVerifiedAt: optionalDate,
 });
 
 // Giveaways are linked to categories by their slug (e.g. "Tech"), because
@@ -118,7 +129,7 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
         brandId: resolvedBrand?.id,
         imageUrl: validated.imageUrl,
         description: validated.description,
-        prize: validated.prize,
+        prize: validated.prize || null,
         prizeValue: validated.prizeValue,
         currency: validated.currency,
         country: normalizeCountry(validated.country) || 'RS',
@@ -128,21 +139,174 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
         requiresReceipt: validated.requiresReceipt,
         isFree: validated.isFree,
         retailers: normalizeRetailers(validated.retailers),
-        winnerName: validated.winnerName,
-        winnerAnnouncedAt: validated.winnerAnnouncedAt,
+        winnerName: validated.winnerName || null,
+        winnerAnnouncedAt: validated.winnerAnnouncedAt ?? null,
+        howToEnter: validated.howToEnter || null,
+        entryMechanic: validated.entryMechanic || null,
+        ageLimit: validated.ageLimit || null,
+        residencyLimit: validated.residencyLimit || null,
+        winnerAnnouncementInfo: validated.winnerAnnouncementInfo || null,
+        officialRulesUrl: validated.officialRulesUrl || null,
+        lastVerifiedAt: validated.lastVerifiedAt ?? now,
         startDate,
         endDate,
         isFeatured: validated.isFeatured,
         isVerified: validated.isVerified,
-        status: 'active',
+        status: validated.status || 'active',
         entryCount: 0,
         createdAt: now,
         updatedAt: now,
     }).returning();
 
     const rewards = await setGiveawayRewards(id, validated.rewards);
+    const [withBrand] = await attachBrandSlugs([{ ...newGiveaway, rewards }]);
 
-    res.status(201).json({ ...newGiveaway, rewards });
+    res.status(201).json(withBrand);
+}));
+
+// Admin list of all giveaways (any status, including past end dates) for editing/deleting.
+router.get('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(String(req.query.limit || '50'), 10) || 50, 1), 200);
+    const offset = Math.max(parseInt(String(req.query.offset || '0'), 10) || 0, 0);
+    const search = String(req.query.search || '').trim();
+    const statusFilter = String(req.query.status || '').trim();
+    const categoryFilter = String(req.query.category || '').trim();
+
+    const filters = [];
+    if (search) {
+        const like = `%${search}%`;
+        filters.push(or(
+            sql`${giveaways.title} ILIKE ${like}`,
+            sql`${giveaways.brand} ILIKE ${like}`,
+        ));
+    }
+    if (statusFilter === 'active' || statusFilter === 'expired') {
+        filters.push(eq(giveaways.status, statusFilter));
+    }
+    if (categoryFilter) {
+        filters.push(eq(giveaways.category, categoryFilter));
+    }
+    const where = filters.length ? and(...filters) : undefined;
+
+    const [countResult] = await db.select({ count: count() }).from(giveaways).where(where);
+    const totalCount = countResult?.count ?? 0;
+
+    const rows = await db.select().from(giveaways)
+        .where(where)
+        .orderBy(desc(giveaways.createdAt), desc(giveaways.id))
+        .limit(limit)
+        .offset(offset);
+
+    const rewardMap = await getRewardsForGiveawayIds(rows.map(r => r.id));
+    const data = await attachBrandSlugs(rows.map(r => ({ ...r, rewards: rewardMap.get(r.id) || [] })));
+    res.json({ data, totalCount });
+}));
+
+router.get('/giveaways/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const [existing] = await db.select().from(giveaways).where(eq(giveaways.id, id)).limit(1);
+    if (!existing) throw new ApiError(404, 'Nagradna igra nije pronađena');
+
+    const rewardMap = await getRewardsForGiveawayIds([existing.id]);
+    const [withBrand] = await attachBrandSlugs([{ ...existing, rewards: rewardMap.get(existing.id) || [] }]);
+    res.json(withBrand);
+}));
+
+const hasOwn = (obj: unknown, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+
+router.put('/giveaways/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+    const result = CreateGiveawaySchema.safeParse(req.body);
+    if (!result.success) {
+        const issues = result.error.issues.map(i => `${i.path.join('.') || 'form'}: ${i.message}`).join('; ');
+        throw new ApiError(400, `Neispravni podaci: ${issues}`);
+    }
+    const validated = result.data;
+
+    const [existing] = await db.select().from(giveaways).where(eq(giveaways.id, id)).limit(1);
+    if (!existing) throw new ApiError(404, 'Nagradna igra nije pronađena');
+
+    const now = new Date();
+    const title = validated.title || existing.title || 'Nagradna igra';
+    // Keep the existing public slug stable for SEO; generate one only if missing.
+    const slug = existing.slug || await makeUniqueSlug(title);
+
+    const category = hasOwn(req.body, 'category') && validated.category
+        ? await resolveCategorySlug(validated.category)
+        : existing.category;
+
+    const brandChanged = hasOwn(req.body, 'brand') || hasOwn(req.body, 'brandId') || hasOwn(req.body, 'brandLogoUrl');
+    const resolvedBrand = brandChanged
+        ? await resolveOrCreateBrand({
+            id: validated.brandId,
+            name: validated.brand,
+            logoUrl: validated.brandLogoUrl,
+        })
+        : null;
+
+    const nullableTextUpdate = (key: string, current: string | null, next: string | null | undefined) =>
+        hasOwn(req.body, key) ? (next || null) : current;
+
+    const [updated] = await db.update(giveaways).set({
+        title,
+        slug,
+        brand: brandChanged ? (resolvedBrand?.name || validated.brand || null) : existing.brand,
+        brandLogoUrl: brandChanged ? (resolvedBrand?.logoUrl || validated.brandLogoUrl || null) : existing.brandLogoUrl,
+        brandId: brandChanged ? (resolvedBrand?.id || null) : existing.brandId,
+        imageUrl: validated.imageUrl || existing.imageUrl,
+        description: hasOwn(req.body, 'description') ? validated.description : existing.description,
+        prize: hasOwn(req.body, 'prize') ? (validated.prize || null) : existing.prize,
+        prizeValue: hasOwn(req.body, 'prizeValue') ? validated.prizeValue : existing.prizeValue,
+        currency: validated.currency || existing.currency || 'RSD',
+        country: normalizeCountry(validated.country) || existing.country || 'RS',
+        category,
+        entryUrl: validated.entryUrl || existing.entryUrl,
+        platform: validated.platform || existing.platform || inferPlatform(validated.entryUrl || existing.entryUrl),
+        requiresReceipt: hasOwn(req.body, 'requiresReceipt') ? validated.requiresReceipt : existing.requiresReceipt,
+        isFree: hasOwn(req.body, 'isFree') ? validated.isFree : existing.isFree,
+        retailers: hasOwn(req.body, 'retailers') ? normalizeRetailers(validated.retailers) : existing.retailers,
+        winnerName: hasOwn(req.body, 'winnerName') ? (validated.winnerName || null) : existing.winnerName,
+        winnerAnnouncedAt: hasOwn(req.body, 'winnerAnnouncedAt') ? (validated.winnerAnnouncedAt ?? null) : existing.winnerAnnouncedAt,
+        howToEnter: nullableTextUpdate('howToEnter', existing.howToEnter, validated.howToEnter),
+        entryMechanic: nullableTextUpdate('entryMechanic', existing.entryMechanic, validated.entryMechanic),
+        ageLimit: nullableTextUpdate('ageLimit', existing.ageLimit, validated.ageLimit),
+        residencyLimit: nullableTextUpdate('residencyLimit', existing.residencyLimit, validated.residencyLimit),
+        winnerAnnouncementInfo: nullableTextUpdate('winnerAnnouncementInfo', existing.winnerAnnouncementInfo, validated.winnerAnnouncementInfo),
+        officialRulesUrl: hasOwn(req.body, 'officialRulesUrl') ? (validated.officialRulesUrl || null) : existing.officialRulesUrl,
+        lastVerifiedAt: hasOwn(req.body, 'lastVerifiedAt') ? (validated.lastVerifiedAt ?? null) : existing.lastVerifiedAt,
+        startDate: validated.startDate ?? existing.startDate ?? now,
+        endDate: hasOwn(req.body, 'endDate') ? (validated.endDate ?? null) : existing.endDate,
+        isFeatured: hasOwn(req.body, 'isFeatured') ? validated.isFeatured : existing.isFeatured,
+        isVerified: hasOwn(req.body, 'isVerified') ? validated.isVerified : existing.isVerified,
+        status: validated.status || existing.status || 'active',
+        updatedAt: now,
+    }).where(eq(giveaways.id, id)).returning();
+
+    let updatedRewards: { id: string; name: string; slug: string }[];
+    if (hasOwn(req.body, 'rewards')) {
+        updatedRewards = await setGiveawayRewards(id, validated.rewards);
+    } else {
+        updatedRewards = (await getRewardsForGiveawayIds([id])).get(id) || [];
+    }
+
+    const [withBrand] = await attachBrandSlugs([{ ...updated, rewards: updatedRewards }]);
+    res.json(withBrand);
+}));
+
+router.delete('/giveaways/:id', requireAdmin as any, asyncHandler(async (req, res) => {
+    const { id } = req.params as { id: string };
+
+    const deleted = await db.transaction(async (tx) => {
+        // comments.giveaway_id has no ON DELETE CASCADE, so clean dependents first.
+        await tx.delete(comments).where(eq(comments.giveawayId, id));
+        await tx.delete(giveawayRewards).where(eq(giveawayRewards.giveawayId, id));
+        return tx.delete(giveaways)
+            .where(eq(giveaways.id, id))
+            .returning({ id: giveaways.id });
+    });
+
+    if (!deleted.length) throw new ApiError(404, 'Nagradna igra nije pronađena');
+    res.json({ success: true });
 }));
 
 // --- Admin Blog Posts ---
