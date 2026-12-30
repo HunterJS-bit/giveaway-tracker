@@ -2,17 +2,24 @@
   <div class="admin-container container">
     <div class="admin-header">
       <div class="header-left">
-        <h1 class="page-title">Dodaj Nagradnu Igru</h1>
-        <p class="subtitle">Kreiraj novu nagradnu igru za bazu.</p>
+        <h1 class="page-title">{{ isEditing ? 'Izmeni nagradnu igru' : 'Dodaj Nagradnu Igru' }}</h1>
+        <p class="subtitle">
+          {{ isEditing ? 'Ažuriraj podatke, rokove, nagrade i pravila postojeće nagradne igre.' : 'Kreiraj novu nagradnu igru za bazu.' }}
+        </p>
       </div>
       <div class="header-actions">
-        <button @click="$router.push('/admin')" class="btn secondary-btn back-btn">Nazad</button>
+        <button @click="$router.push('/admin')" class="btn secondary-btn back-btn" type="button">Nazad</button>
       </div>
     </div>
 
-    <div v-if="loading" class="loading-state">
+    <div v-if="pageLoading" class="loading-state">
       <div class="spinner"></div>
-      <p>Čuvanje...</p>
+      <p>Učitavanje podataka...</p>
+    </div>
+
+    <div v-else-if="loadError" class="loading-state">
+      <p class="error-msg">{{ loadError }}</p>
+      <button type="button" @click="$router.push('/admin')" class="btn secondary-btn">Nazad na admin panel</button>
     </div>
 
     <form v-else @submit.prevent="handleSubmit" class="giveaway-form">
@@ -93,15 +100,30 @@
           </select>
         </div>
 
+        <div class="form-row">
+          <div class="form-group">
+            <label for="country">Zemlja</label>
+            <select id="country" v-model="form.country">
+              <option value="RS">Srbija</option>
+              <option value="HR">Hrvatska</option>
+              <option value="BA">Bosna i Hercegovina</option>
+              <option value="ME">Crna Gora</option>
+              <option value="MK">Severna Makedonija</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="status">Status kampanje</label>
+            <select id="status" v-model="form.status">
+              <option value="active">Aktivna</option>
+              <option value="expired">Završena</option>
+            </select>
+          </div>
+        </div>
+
         <div class="form-group">
-          <label for="country">Zemlja</label>
-          <select id="country" v-model="form.country">
-            <option value="RS">Srbija</option>
-            <option value="HR">Hrvatska</option>
-            <option value="BA">Bosna i Hercegovina</option>
-            <option value="ME">Crna Gora</option>
-            <option value="MK">Severna Makedonija</option>
-          </select>
+          <label for="brandLogoUrl">URL logotipa brenda (opciono)</label>
+          <input type="url" id="brandLogoUrl" v-model="form.brandLogoUrl" placeholder="https://..." />
+          <p class="help-text">Ako izabereš postojeći brend, njegov logo se zadržava kada ovo polje ostane prazno.</p>
         </div>
       </div>
 
@@ -152,8 +174,14 @@
         <h3>Nagrada</h3>
 
         <div class="form-group">
-          <label for="prize">Naziv Nagrade</label>
-          <input type="text" id="prize" v-model="form.prize" placeholder="Npr: iPhone 15 Pro" />
+          <label for="prize">Nagrade / opis nagrada (može u više redova)</label>
+          <textarea
+            id="prize"
+            v-model="form.prize"
+            rows="4"
+            placeholder="Npr: 1x iPhone 16 Pro&#10;2x poklon kartica od 50 EUR"
+          ></textarea>
+          <p class="help-text">Prvi red se koristi kao kratki naziv nagrade u meta opisu. Više nagrada unesi u posebnim redovima.</p>
         </div>
 
         <div class="form-group">
@@ -234,6 +262,61 @@
       </div>
 
       <div class="form-section">
+        <h3>Kako učestvovati, uslovi i pravila</h3>
+
+        <div class="form-group">
+          <label for="entryMechanic">Mehanika učešća (kratak opis)</label>
+          <input
+            type="text"
+            id="entryMechanic"
+            v-model="form.entryMechanic"
+            placeholder="Npr: Lajk objave, oznaka dva prijatelja u komentaru i praćenje profila"
+          />
+          <p class="help-text">Prikazuje se u bloku „Način učešća i mehanika“.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="howToEnter">Kako učestvovati — koraci (svaki korak u novom redu)</label>
+          <textarea
+            id="howToEnter"
+            v-model="form.howToEnter"
+            rows="4"
+            placeholder="Npr: Zapratite profil organizatora&#10;Lajkujte objavu kampanje&#10;Označite dva prijatelja u komentaru"
+          ></textarea>
+          <p class="help-text">Ako ostaviš prazno, stranica prikazuje korake prema izabranoj platformi i uslovima učešća.</p>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="ageLimit">Uzrast</label>
+            <input type="text" id="ageLimit" v-model="form.ageLimit" placeholder="Npr: 18+" />
+            <p class="help-text">Prazno = „Prema zvaničnim pravilima organizatora“.</p>
+          </div>
+          <div class="form-group">
+            <label for="residencyLimit">Teritorija / prebivalište</label>
+            <input type="text" id="residencyLimit" v-model="form.residencyLimit" placeholder="Npr: Srbija" />
+            <p class="help-text">Prazno = prebivalište prema zemlji kampanje i pravilima.</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="winnerAnnouncementInfo">Objava pobednika (kada i gde se objavljuje)</label>
+          <textarea
+            id="winnerAnnouncementInfo"
+            v-model="form.winnerAnnouncementInfo"
+            rows="3"
+            placeholder="Npr: Dobitnik se objavljuje na Instagram storyju organizatora najkasnije 7 dana od završetka kampanje."
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="officialRulesUrl">Link ka zvaničnim pravilima i uslovima</label>
+          <input type="url" id="officialRulesUrl" v-model="form.officialRulesUrl" placeholder="https://... (opciono)" />
+          <p class="help-text">Ako ostane prazno, dugme za zvanična pravila vodi na link za učešće.</p>
+        </div>
+      </div>
+
+      <div class="form-section">
         <h3>Datumi</h3>
 
         <div class="form-row">
@@ -242,7 +325,6 @@
             <VueDatePicker
               v-model="form.startDate"
               :format="'dd.MM.yyyy HH:mm'"
-              :timezone="'Europe/Belgrade'"
               :enable-time-picker="true"
               :text-input="true"
               :placeholder="'Izaberi datum početka'"
@@ -254,7 +336,6 @@
             <VueDatePicker
               v-model="form.endDate"
               :format="'dd.MM.yyyy HH:mm'"
-              :timezone="'Europe/Belgrade'"
               :enable-time-picker="true"
               :text-input="true"
               :placeholder="'Izaberi datum završetka'"
@@ -262,7 +343,22 @@
             />
           </div>
         </div>
-        <p class="help-text">Ako datum početka nije unet, koristi se danas. Ako datum završetka ostane prazan, nagradna igra nema rok.</p>
+        <div class="form-group">
+          <label for="lastVerifiedAt">Poslednji put provereno</label>
+          <div class="date-input-row">
+            <VueDatePicker
+              v-model="form.lastVerifiedAt"
+              :format="'dd.MM.yyyy'"
+              :enable-time-picker="false"
+              :text-input="true"
+              :placeholder="'Datum provere'"
+              class="date-picker"
+            />
+            <button type="button" class="btn secondary-btn today-btn" @click="setVerifiedToday">Danas</button>
+          </div>
+          <p class="help-text">Datum poslednje provere kampanje, roka i pravila — prikazuje se na stranici igre.</p>
+        </div>
+        <p class="help-text">Ako datum početka nije unet kod nove igre, koristi se danas. Ako datum završetka ostane prazan, nagradna igra nema rok.</p>
       </div>
 
       <div class="form-section">
@@ -297,7 +393,6 @@
             <VueDatePicker
               v-model="form.winnerAnnouncedAt"
               :format="'dd.MM.yyyy'"
-              :timezone="'Europe/Belgrade'"
               :enable-time-picker="false"
               :text-input="true"
               :placeholder="'Izaberi datum'"
@@ -305,15 +400,15 @@
             />
           </div>
         </div>
-        <p class="help-text">Kada uneseš dobitnika, igra se prikazuje u arhivi dobitnika (/arhiva-dobitnika).</p>
+        <p class="help-text">Samo igre sa upisanim imenom dobitnika prikazuju se u arhivi dobitnika (/arhiva-dobitnika).</p>
       </div>
 
       <div v-if="error" class="error-msg">{{ error }}</div>
 
       <div class="form-actions">
         <button type="button" @click="$router.push('/admin')" class="btn secondary-btn">Otkaži</button>
-        <button type="submit" class="btn primary-btn" :disabled="loading">
-          {{ loading ? 'Čuvanje...' : 'Sačuvaj' }}
+        <button type="submit" class="btn primary-btn" :disabled="loading || uploadingImage">
+          {{ loading ? 'Čuvanje...' : (isEditing ? 'Sačuvaj izmene' : 'Sačuvaj') }}
         </button>
       </div>
     </form>
@@ -321,8 +416,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from '~/composables/useAuth';
 import { useRuntimeConfig } from '#app';
 import { useCategories } from '~/composables/useCategories';
@@ -334,21 +429,63 @@ definePageMeta({
   middleware: 'auth'
 });
 
-// Never index admin screens, even if a crawler somehow reaches them.
-useSeoMeta({
-  title: 'Dodaj nagradnu igru',
-  robots: 'noindex, nofollow',
-});
-
+const route = useRoute();
 const router = useRouter();
 const auth = useAuth();
 const config = useRuntimeConfig();
 const { categories, fetchCategories } = useCategories();
 
-const form = ref({
+const editingId = computed(() => {
+  const value = route.query.id;
+  return typeof value === 'string' && value ? value : '';
+});
+const isEditing = computed(() => !!editingId.value);
+
+// Never index admin screens, even if a crawler somehow reaches them.
+useSeoMeta({
+  title: computed(() => isEditing.value ? 'Izmeni nagradnu igru' : 'Dodaj nagradnu igru'),
+  robots: 'noindex, nofollow',
+});
+
+type DateInputValue = string | Date;
+
+const form = ref<{
+  title: string;
+  brand: string;
+  brandId: string;
+  brandLogoUrl: string;
+  imageUrl: string;
+  description: string;
+  prize: string;
+  rewards: string;
+  prizeValue: number;
+  currency: string;
+  country: string;
+  category: string;
+  status: 'active' | 'expired';
+  entryUrl: string;
+  platform: string;
+  retailers: string;
+  requiresReceipt: boolean;
+  isFree: boolean;
+  howToEnter: string;
+  entryMechanic: string;
+  ageLimit: string;
+  residencyLimit: string;
+  winnerAnnouncementInfo: string;
+  officialRulesUrl: string;
+  winnerName: string;
+  winnerAnnouncedAt: DateInputValue;
+  lastVerifiedAt: DateInputValue;
+  startDate: DateInputValue;
+  endDate: DateInputValue;
+  isFeatured: boolean;
+  isVerified: boolean;
+}>({
   title: '',
   brand: '',
   brandId: '',
+  brandLogoUrl: '',
   imageUrl: '',
   description: '',
   prize: '',
@@ -357,19 +494,29 @@ const form = ref({
   currency: 'RSD',
   country: 'RS',
   category: '',
+  status: 'active',
   entryUrl: '',
   platform: 'Website',
   retailers: '',
   requiresReceipt: false,
   isFree: true,
+  howToEnter: '',
+  entryMechanic: '',
+  ageLimit: '',
+  residencyLimit: '',
+  winnerAnnouncementInfo: '',
+  officialRulesUrl: '',
   winnerName: '',
   winnerAnnouncedAt: '',
+  lastVerifiedAt: '',
   startDate: '',
   endDate: '',
   isFeatured: false,
   isVerified: false,
 });
 
+const pageLoading = ref(true);
+const loadError = ref('');
 const loading = ref(false);
 const error = ref('');
 const uploadingImage = ref(false);
@@ -464,22 +611,136 @@ onBeforeUnmount(() => {
   if (brandSearchTimer) clearTimeout(brandSearchTimer);
 });
 
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB (must match backend multer limit)
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+const toIso = (val: unknown): string => {
+  if (!val) return '';
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? '' : val.toISOString();
+  const str = String(val).trim();
+  if (!str) return '';
+  const m = str.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  if (m) {
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0));
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  }
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
+
+const fromIso = (val?: string | null): DateInputValue => {
+  if (!val) return '';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? '' : d;
+};
+
+const setVerifiedToday = () => {
+  form.value.lastVerifiedAt = new Date();
+};
+
+const populateForm = (g: any) => {
+  const rawCategory = String(g.category || '');
+  const matchedCategory = categories.value.find(c =>
+    c.slug.toLowerCase() === rawCategory.toLowerCase()
+    || c.name.toLowerCase() === rawCategory.toLowerCase(),
+  );
+
+  form.value = {
+    title: g.title || '',
+    brand: g.brand || '',
+    brandId: g.brandId || '',
+    brandLogoUrl: g.brandLogoUrl || '',
+    imageUrl: g.imageUrl || '',
+    description: g.description || '',
+    prize: g.prize || '',
+    rewards: Array.isArray(g.rewards)
+      ? g.rewards.map((r: any) => (typeof r === 'string' ? r : r?.name)).filter(Boolean).join(', ')
+      : '',
+    prizeValue: Number(g.prizeValue || 0),
+    currency: g.currency || 'RSD',
+    country: g.country || 'RS',
+    category: matchedCategory?.slug || rawCategory,
+    status: g.status === 'expired' ? 'expired' : 'active',
+    entryUrl: g.entryUrl || '',
+    platform: g.platform || 'Website',
+    retailers: Array.isArray(g.retailers) ? g.retailers.join(', ') : (g.retailers || ''),
+    requiresReceipt: Boolean(g.requiresReceipt),
+    isFree: Boolean(g.isFree),
+    howToEnter: g.howToEnter || '',
+    entryMechanic: g.entryMechanic || '',
+    ageLimit: g.ageLimit || '',
+    residencyLimit: g.residencyLimit || '',
+    winnerAnnouncementInfo: g.winnerAnnouncementInfo || '',
+    officialRulesUrl: g.officialRulesUrl || '',
+    winnerName: g.winnerName || '',
+    winnerAnnouncedAt: fromIso(g.winnerAnnouncedAt),
+    lastVerifiedAt: fromIso(g.lastVerifiedAt),
+    startDate: fromIso(g.startDate),
+    endDate: fromIso(g.endDate),
+    isFeatured: Boolean(g.isFeatured),
+    isVerified: Boolean(g.isVerified),
+  };
+
+  brandQuery.value = g.brand || '';
+  brandOpen.value = false;
+  brandOptions.value = [];
+  newBrandName.value = '';
+  selectedBrand.value = g.brandId
+    ? { id: g.brandId, name: g.brand || '', logoUrl: g.brandLogoUrl || null }
+    : null;
+  if (!g.brandId && g.brand) newBrandName.value = g.brand;
+};
+
+const fetchGiveaway = async () => {
+  pageLoading.value = true;
+  loadError.value = '';
+  error.value = '';
+  try {
+    const g = await $fetch<Record<string, any>>(`/api/admin/giveaways/${encodeURIComponent(editingId.value)}`, {
+      baseURL: config.public.apiBase,
+      credentials: 'include',
+    });
+    if (!g?.id) throw new Error('Nagradna igra nije pronađena');
+    populateForm(g);
+  } catch (err: any) {
+    loadError.value = err?.data?.error || 'Nije moguće učitati nagradnu igru za izmenu.';
+  } finally {
+    pageLoading.value = false;
+  }
+};
 
 onMounted(async () => {
   // Ensure auth status is checked
   await auth.checkAuthStatus();
-  
-  // Fetch categories and the brand list for the picker
-  await fetchCategories();
-  void fetchBrandOptions();
-  
-  // Verify admin role
+
+  // Verify admin role first — do not fetch admin data for non-admins.
   if (!auth.isAdmin.value) {
-    router.push('/');
+    await router.push('/');
+    return;
+  }
+
+  // Fetch categories and the brand list for the picker
+  await Promise.all([
+    fetchCategories(),
+    fetchBrandOptions(),
+  ]);
+
+  if (isEditing.value) {
+    await fetchGiveaway();
+  } else {
+    pageLoading.value = false;
   }
 });
+
+watch(editingId, (next, prev) => {
+  if (next === prev) return;
+  if (next) {
+    void fetchGiveaway();
+  } else {
+    loadError.value = '';
+    pageLoading.value = false;
+  }
+});
+
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB (must match backend multer limit)
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
 
 const handleDrop = (event: DragEvent) => {
   isDragging.value = false;
@@ -550,23 +811,55 @@ const handleSubmit = async () => {
   error.value = '';
 
   try {
-    // Remove empty date fields to prevent auto-population
-    const payload = { ...form.value };
-    if (payload.startDate) payload.startDate = (payload.startDate as Date).toISOString();
-    if (payload.endDate) payload.endDate = (payload.endDate as Date).toISOString();
-    if (payload.winnerAnnouncedAt) payload.winnerAnnouncedAt = (payload.winnerAnnouncedAt as Date).toISOString();
-    if (!payload.startDate) delete payload.startDate;
-    if (!payload.endDate) delete payload.endDate;
-    if (!payload.winnerAnnouncedAt) delete payload.winnerAnnouncedAt;
+    // Resolve typed/selected values before submit (brand picker state lives in refs).
+    const brandValue = (brandQuery.value || form.value.brand || '').trim();
+    const payload: Record<string, any> = {
+      title: form.value.title || '',
+      brand: brandValue,
+      brandId: selectedBrand.value ? selectedBrand.value.id : (form.value.brandId || ''),
+      brandLogoUrl: form.value.brandLogoUrl || '',
+      imageUrl: form.value.imageUrl || '',
+      description: form.value.description || '',
+      prize: form.value.prize || '',
+      rewards: form.value.rewards || '',
+      prizeValue: Number(form.value.prizeValue || 0),
+      currency: form.value.currency || 'RSD',
+      country: form.value.country || 'RS',
+      category: form.value.category || '',
+      entryUrl: form.value.entryUrl || '',
+      platform: form.value.platform || 'Website',
+      retailers: form.value.retailers || '',
+      requiresReceipt: !!form.value.requiresReceipt,
+      isFree: !!form.value.isFree,
+      isFeatured: !!form.value.isFeatured,
+      isVerified: !!form.value.isVerified,
+      status: form.value.status || 'active',
+      howToEnter: form.value.howToEnter || '',
+      entryMechanic: form.value.entryMechanic || '',
+      ageLimit: form.value.ageLimit || '',
+      residencyLimit: form.value.residencyLimit || '',
+      winnerAnnouncementInfo: form.value.winnerAnnouncementInfo || '',
+      officialRulesUrl: form.value.officialRulesUrl || '',
+      winnerName: form.value.winnerName || '',
+      // Empty string tells PUT to clear the date (hasOwnProperty check on backend).
+      endDate: toIso(form.value.endDate) || '',
+      winnerAnnouncedAt: toIso(form.value.winnerAnnouncedAt) || '',
+    };
 
-    await $fetch('/api/admin/giveaways', {
+    const startIso = toIso(form.value.startDate);
+    if (startIso) payload.startDate = startIso;
+
+    const verifiedIso = toIso(form.value.lastVerifiedAt);
+    if (verifiedIso) payload.lastVerifiedAt = verifiedIso;
+
+    await $fetch(isEditing.value ? `/api/admin/giveaways/${encodeURIComponent(editingId.value)}` : '/api/admin/giveaways', {
       baseURL: config.public.apiBase,
-      method: 'POST',
+      method: isEditing.value ? 'PUT' : 'POST',
       body: payload,
       credentials: 'include'
     });
 
-    router.push('/admin');
+    await router.push('/admin');
   } catch (err: any) {
     error.value = err.data?.error || 'Greška pri čuvanju';
   } finally {
@@ -734,6 +1027,26 @@ const handleSubmit = async () => {
   outline: none;
   border-color: var(--primary-color);
   box-shadow: 0 0 0 3px rgba(111, 66, 193, 0.1);
+}
+
+.form-group textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.date-input-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.date-input-row .date-picker {
+  flex: 1;
+}
+
+.today-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .help-text {

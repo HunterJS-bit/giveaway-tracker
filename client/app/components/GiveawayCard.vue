@@ -17,6 +17,7 @@ interface Giveaway {
   category: string;
   brand: string;
   brandId?: string;
+  brandSlug?: string | null;
   prizeValue: string;
   formattedPrizeValue?: string;
   currency: string;
@@ -187,7 +188,7 @@ const categoryUrl = computed(() => categoryPath(props.giveaway.category));
       <div class="card-topline" v-if="giveaway.brand || (giveaway.prizeValue && giveaway.currency)">
         <NuxtLink
           v-if="giveaway.brand"
-          :to="brandPath(giveaway.brandId || giveaway.brand)"
+          :to="brandPath(giveaway.brandSlug || giveaway.brand)"
           class="brand-name"
           :aria-label="`Prikaži sve nagradne igre brenda ${giveaway.brand}`"
         >

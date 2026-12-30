@@ -49,6 +49,66 @@
         </div>
       </div>
 
+      <section id="giveaway-admin-section" class="blog-admin-section">
+        <div class="blog-section-head">
+          <div>
+            <h2>Nagradne igre</h2>
+            <p>Upravljaj svim nagradnim igrama (aktivne i završene) — uredi podatke ili obriši test kampanje.</p>
+          </div>
+          <NuxtLink to="/admin/add-giveaway" class="btn primary-btn">Nova nagradna igra</NuxtLink>
+        </div>
+
+        <div class="giveaway-filters">
+          <input
+            v-model="giveawaySearch"
+            type="search"
+            class="giveaway-search-input"
+            placeholder="Pretraži po naslovu ili brendu..."
+            aria-label="Pretraga nagradnih igara"
+          />
+          <select v-model="giveawayStatusFilter" class="giveaway-status-select" aria-label="Filter po statusu">
+            <option value="">Svi statusi</option>
+            <option value="active">Aktivne</option>
+            <option value="expired">Završene</option>
+          </select>
+          <button type="button" class="btn secondary-btn" :disabled="giveawaysLoading" @click="fetchGiveaways">
+            {{ giveawaysLoading ? 'Učitavanje...' : 'Učitaj' }}
+          </button>
+          <span v-if="!giveawaysLoading" class="giveaway-total">Ukupno: {{ giveawayTotalCount }}</span>
+        </div>
+
+        <p v-if="giveawayError" class="blog-error">{{ giveawayError }}</p>
+
+        <div v-else-if="giveawaysLoading && !giveaways.length" class="blog-empty">
+          Učitavanje nagradnih igara...
+        </div>
+
+        <div v-else-if="!giveaways.length" class="blog-empty">
+          Nema nagradnih igara za zadatu pretragu.
+        </div>
+
+        <div v-else class="blog-posts-list">
+          <div v-for="g in giveaways" :key="g.id" class="blog-post-row giveaway-admin-row">
+            <div class="blog-post-info">
+              <NuxtLink :to="`/nagradne-igre/${g.slug || g.id}`" class="blog-post-title" target="_blank" rel="noopener">
+                {{ g.title }}
+              </NuxtLink>
+              <span class="date">
+                {{ g.brand || 'Bez brenda' }} · {{ g.category || 'bez kategorije' }} ·
+                {{ g.status === 'active' ? 'Aktivna' : 'Završena' }} ·
+                rok: {{ g.endDate ? formatDate(g.endDate) : 'bez roka' }}
+              </span>
+            </div>
+            <div class="blog-post-actions">
+              <NuxtLink :to="`/admin/add-giveaway?id=${g.id}`" class="btn edit-btn">Uredi</NuxtLink>
+              <button @click="deleteGiveaway(g)" class="btn reject-btn" :disabled="g.processing">
+                {{ g.processing ? 'Brisanje...' : 'Obriši' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="blog-admin-section">
         <div class="blog-section-head">
           <div>
@@ -117,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuth } from '~/composables/useAuth';
 import { useRuntimeConfig } from '#app';
@@ -159,9 +219,27 @@ interface WinnerPost {
   processing?: boolean;
 }
 
+interface AdminGiveaway {
+  id: string;
+  slug?: string | null;
+  title: string;
+  brand?: string | null;
+  category?: string | null;
+  status: string;
+  endDate?: string | null;
+  createdAt?: string;
+  processing?: boolean;
+}
+
 const submissions = ref<Submission[]>([]);
 const blogPosts = ref<BlogPost[]>([]);
 const winnerPosts = ref<WinnerPost[]>([]);
+const giveaways = ref<AdminGiveaway[]>([]);
+const giveawayTotalCount = ref(0);
+const giveawaySearch = ref('');
+const giveawayStatusFilter = ref('');
+const giveawaysLoading = ref(false);
+const giveawayError = ref('');
 const loading = ref(true);
 const error = ref('');
 const blogError = ref('');
@@ -171,8 +249,21 @@ const auth = useAuth();
 const router = useRouter();
 const config = useRuntimeConfig();
 
+let giveawaySearchTimer: ReturnType<typeof setTimeout> | undefined;
+
 onMounted(async () => {
-  await Promise.all([fetchSubmissions(), fetchBlogPosts(), fetchWinnerPosts()]);
+  await Promise.all([fetchSubmissions(), fetchBlogPosts(), fetchWinnerPosts(), fetchGiveaways()]);
+});
+
+onBeforeUnmount(() => {
+  if (giveawaySearchTimer) clearTimeout(giveawaySearchTimer);
+});
+
+watch([giveawaySearch, giveawayStatusFilter], () => {
+  if (giveawaySearchTimer) clearTimeout(giveawaySearchTimer);
+  giveawaySearchTimer = setTimeout(() => {
+    void fetchGiveaways();
+  }, 300);
 });
 
 const fetchSubmissions = async () => {
@@ -194,9 +285,61 @@ const fetchSubmissions = async () => {
   }
 };
 
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat('sr-Latn-RS', { day: 'numeric', month: 'long', year: 'numeric' })
-    .format(new Date(value));
+const formatDate = (value: string) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'nepoznato';
+  return new Intl.DateTimeFormat('sr-Latn-RS', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Europe/Belgrade',
+  }).format(d);
+};
+
+const fetchGiveaways = async () => {
+  giveawaysLoading.value = true;
+  giveawayError.value = '';
+  try {
+    const data = await $fetch<{ data: AdminGiveaway[]; totalCount: number }>('/api/admin/giveaways', {
+      baseURL: config.public.apiBase,
+      credentials: 'include',
+      query: {
+        search: giveawaySearch.value.trim() || undefined,
+        status: giveawayStatusFilter.value || undefined,
+        limit: 100,
+      },
+    });
+    giveaways.value = data?.data || [];
+    giveawayTotalCount.value = data?.totalCount ?? giveaways.value.length;
+  } catch (err: any) {
+    if (err.response?.status === 403 || err.response?.status === 401) {
+      router.replace('/');
+      return;
+    }
+    giveawayError.value = err?.data?.error || 'Učitavanje nagradnih igara nije uspelo. Proveri admin privilegije.';
+  } finally {
+    giveawaysLoading.value = false;
+  }
+};
+
+const deleteGiveaway = async (g: AdminGiveaway) => {
+  if (!window.confirm(`Obrisati nagradnu igru „${g.title}“? Ova radnja je trajna.`)) return;
+
+  g.processing = true;
+  giveawayError.value = '';
+  try {
+    await $fetch(`/api/admin/giveaways/${encodeURIComponent(g.id)}`, {
+      baseURL: config.public.apiBase,
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    giveaways.value = giveaways.value.filter(item => item.id !== g.id);
+    giveawayTotalCount.value = Math.max(0, giveawayTotalCount.value - 1);
+  } catch (err: any) {
+    giveawayError.value = err?.data?.error || `Brisanje nagradne igre „${g.title}“ nije uspelo.`;
+    g.processing = false;
+  }
+};
 
 const fetchBlogPosts = async () => {
   blogError.value = '';
@@ -467,6 +610,44 @@ const handleLogout = () => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.giveaway-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.giveaway-search-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border-color, #eaeaea);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--surface-color, #fff);
+  color: var(--text-color, #333);
+}
+
+.giveaway-status-select {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border-color, #eaeaea);
+  border-radius: 8px;
+  font: inherit;
+  background: var(--surface-color, #fff);
+  color: var(--text-color, #333);
+}
+
+.giveaway-total {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.secondary-btn {
+  background: var(--border-color, #eaeaea);
+  color: var(--text-color, #333);
 }
 
 .blog-post-row {
