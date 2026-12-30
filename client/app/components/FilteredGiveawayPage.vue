@@ -6,6 +6,8 @@ interface Giveaway {
   imageUrl: string;
   category: string;
   brand: string;
+  brandSlug?: string | null;
+  retailers?: string[];
   prizeValue: string;
   formattedPrizeValue?: string;
   currency: string;
@@ -44,6 +46,11 @@ const props = withDefaults(defineProps<{
   breadcrumbParentPath?: string;
   feedLinkPath?: string;
   feedLinkLabel?: string;
+  /** Optional per-hub SEO overrides computed from live result data. */
+  metaCustomizer?: (ctx: { page: number; totalCount: number; giveaways: Giveaway[] }) => {
+    title?: string;
+    description?: string;
+  };
 }>(), {
   eyebrow: 'Filter',
   icon: '🎁',
@@ -63,6 +70,7 @@ const props = withDefaults(defineProps<{
   breadcrumbParentPath: '/nagradne-igre',
   feedLinkPath: '/nagradne-igre',
   feedLinkLabel: 'Sve nagradne igre',
+  metaCustomizer: undefined,
 });
 
 const config = useRuntimeConfig();
@@ -78,35 +86,64 @@ const fetchItems = () =>
 const { data, error } = await useAsyncData(
   `filtered-${props.canonicalPath}`,
   fetchItems,
-  { watch: [() => props.page, () => props.canonicalPath] },
+  {
+    watch: [
+      () => props.page,
+      () => props.canonicalPath,
+      () => props.endpoint,
+      () => props.pageSize,
+      () => JSON.stringify(props.query),
+    ],
+  },
 );
 
+const fetchErrorStatus = (err: unknown) => {
+  const e = err as { statusCode?: number; response?: { status?: number }; status?: number } | null;
+  const code = Number(e?.statusCode || e?.response?.status || e?.status || 0);
+  if (code === 404) return { statusCode: 404, statusMessage: 'Stranica nije pronađena' };
+  return { statusCode: code >= 500 && code < 600 ? code : 503, statusMessage: 'Privremeno nedostupno — pokušaj ponovo za koji trenutak' };
+};
+
 if (error.value) {
-  throw createError({
-    statusCode: 500,
-    statusMessage: 'Greška pri učitavanju nagradnih igara',
-  });
+  throw createError(fetchErrorStatus(error.value));
 }
 
 const giveaways = computed(() => data.value?.data ?? []);
 const totalCount = computed(() => data.value?.totalCount ?? 0);
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / props.pageSize)));
 const isEmpty = computed(() => totalCount.value === 0);
+const pageOutOfRange = computed(() => props.page > 1 && (isEmpty.value || props.page > totalPages.value));
 
-if (props.page > 1 && (isEmpty.value || props.page > totalPages.value)) {
+if (pageOutOfRange.value) {
   throw createError({ statusCode: 404, statusMessage: 'Strana nije pronađena' });
 }
 
+if (import.meta.client) {
+  watch(error, (err) => {
+    if (err) showError(createError(fetchErrorStatus(err)));
+  });
+  watch(pageOutOfRange, (out) => {
+    if (out && !error.value) showError(createError({ statusCode: 404, statusMessage: 'Strana nije pronađena' }));
+  });
+}
+
+const customMeta = computed(() => props.metaCustomizer?.({
+  page: props.page,
+  totalCount: totalCount.value,
+  giveaways: giveaways.value,
+}) || {});
+
 const pageTitle = computed(() =>
-  props.page === 1 ? props.title : `${props.title} — strana ${props.page}`,
+  customMeta.value.title || (props.page === 1 ? props.title : `${props.title} — strana ${props.page}`),
 );
+const seoDescription = computed(() => customMeta.value.description || props.description);
 const canonicalUrl = computed(() => `${siteUrl}${props.canonicalPath}`);
 
 useSeoMeta({
   title: pageTitle,
   ogTitle: pageTitle,
-  description: props.description,
-  ogDescription: props.description,
+  description: seoDescription,
+  ogDescription: seoDescription,
   ogUrl: canonicalUrl,
   ogType: 'website',
   twitterCard: 'summary_large_image',
