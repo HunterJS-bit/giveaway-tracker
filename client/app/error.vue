@@ -18,7 +18,8 @@ if (error.value && debugErrors) {
 }
 
 useSeoMeta({
-  title: computed(() => is404.value ? 'Stranica nije pronađena' : 'Greška'),
+  title: computed(() => is404.value ? 'Stranica nije pronađena' : 'Greška na stranici'),
+  robots: 'noindex, nofollow',
 });
 
 const handleError = () => clearError({ redirect: '/' });
