@@ -4,7 +4,8 @@ import { db } from '../db';
 import { brands, giveaways } from '../db/schema';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
 import { requireAdmin } from '../middleware/auth';
-import { resolveOrCreateBrand } from '../utils/brands';
+import { resolveOrCreateBrand, attachBrandSlugs } from '../utils/brands';
+import { getRewardsForGiveawayIds } from '../utils/rewards';
 import { slugify } from '../utils/slug';
 
 const router = Router();
@@ -107,7 +108,14 @@ router.get('/:slug', asyncHandler(async (req, res) => {
         .orderBy(desc(giveaways.endDate))
         .limit(12);
 
-    res.json({ brand, giveaways: active, expiredGiveaways: expired, totalCount: active.length });
+    const rewardMap = await getRewardsForGiveawayIds([...active, ...expired].map(g => g.id));
+    const withRewards = (rows: typeof active) => rows.map(g => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const [activeOut, expiredOut] = await Promise.all([
+        attachBrandSlugs(withRewards(active)),
+        attachBrandSlugs(withRewards(expired)),
+    ]);
+
+    res.json({ brand, giveaways: activeOut, expiredGiveaways: expiredOut, totalCount: active.length });
 }));
 
 // Admin: create/find a brand explicitly.

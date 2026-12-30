@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, or, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db';
 import { brands } from '../db/schema';
@@ -77,4 +77,37 @@ export const resolveOrCreateBrand = async (input: BrandInput): Promise<{ id: str
     }).returning();
 
     return { id: created.id, name: created.name, slug: created.slug, logoUrl: created.logoUrl ?? null };
+};
+
+/** Attach canonical brand hub slugs (never UUIDs) for public brand links. */
+export const attachBrandSlugs = async <T extends { brandId?: string | null; brand?: string | null }>(
+    rows: T[],
+): Promise<Array<T & { brandSlug: string | null }>> => {
+    if (!rows.length) return [];
+
+    const ids = [...new Set(rows.map(r => cleanName(r.brandId)).filter(Boolean))];
+    const names = [...new Set(rows.map(r => cleanName(r.brand).toLowerCase()).filter(Boolean))];
+
+    if (!ids.length && !names.length) {
+        return rows.map(r => ({ ...r, brandSlug: null }));
+    }
+
+    const conditions = [];
+    if (ids.length) conditions.push(inArray(brands.id, ids));
+    if (names.length) conditions.push(inArray(sql`lower(${brands.name})`, names));
+
+    const brandRows = await db
+        .select({ id: brands.id, slug: brands.slug, name: brands.name })
+        .from(brands)
+        .where(or(...conditions));
+
+    const byId = new Map(brandRows.map(b => [b.id, b.slug]));
+    const byName = new Map(brandRows.map(b => [b.name.trim().toLowerCase(), b.slug]));
+
+    return rows.map((row) => {
+        const slug = (row.brandId ? byId.get(row.brandId) : undefined)
+            || (row.brand ? byName.get(row.brand.trim().toLowerCase()) : undefined)
+            || null;
+        return { ...row, brandSlug: slug };
+    });
 };

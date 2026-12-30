@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db';
 import { giveaways, comments, rewards, giveawayRewards } from '../db/schema';
 import { eq, desc, asc, ne, and, or, sql, count, lt, gt, isNull, isNotNull, inArray } from 'drizzle-orm';
+import { attachBrandSlugs } from '../utils/brands';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin, AuthRequest } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
@@ -130,7 +131,8 @@ router.get('/', asyncHandler(async (req, res) => {
 
     const allGiveaways = await query;
     const rewardMap = await getRewardsForGiveawayIds(allGiveaways.map((g: any) => g.id));
-    const data = allGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const withRewards = allGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const data = await attachBrandSlugs(withRewards);
     res.json({ data, totalCount });
 }));
 
@@ -208,7 +210,8 @@ router.get('/expired', asyncHandler(async (req, res) => {
 
     const expiredGiveaways = await query;
     const rewardMap = await getRewardsForGiveawayIds(expiredGiveaways.map((g: any) => g.id));
-    const data = expiredGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const withRewards = expiredGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const data = await attachBrandSlugs(withRewards);
     res.json({ data, totalCount });
 }));
 
@@ -218,7 +221,11 @@ router.get('/winners', asyncHandler(async (req, res) => {
     const limitStr = req.query.limit as string;
     const offsetStr = req.query.offset as string;
 
-    const combinedWhere = isNotNull(giveaways.winnerName);
+    const combinedWhere = and(
+        isNotNull(giveaways.winnerName),
+        ne(giveaways.winnerName, ''),
+        sql`btrim(${giveaways.winnerName}) <> ''`,
+    );
 
     const [countResult] = await db.select({ count: count() }).from(giveaways).where(combinedWhere);
     const totalCount = countResult?.count ?? 0;
@@ -238,7 +245,10 @@ router.get('/winners', asyncHandler(async (req, res) => {
     }
 
     const winners = await query;
-    res.json({ data: winners, totalCount });
+    const rewardMap = await getRewardsForGiveawayIds(winners.map((g: any) => g.id));
+    const withRewards = winners.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    const data = await attachBrandSlugs(withRewards);
+    res.json({ data, totalCount });
 }));
 
 // Get a single giveaway by ID or slug. The slug is canonical; UUID lookup is
@@ -252,15 +262,16 @@ router.get('/:id', asyncHandler(async (req, res) => {
         throw new ApiError(404, 'Giveaway not found');
     }
     const rewardMap = await getRewardsForGiveawayIds([giveaway.id]);
-    res.json({ ...giveaway, rewards: rewardMap.get(giveaway.id) || [] });
+    const [withBrand] = await attachBrandSlugs([{ ...giveaway, rewards: rewardMap.get(giveaway.id) || [] }]);
+    res.json(withBrand);
 }));
 
 // Get similar giveaways related to exactly one giveaway by category
 router.get('/:id/similar', asyncHandler(async (req, res) => {
     const { id } = req.params as { id: string };
-    const [giveaway] = await db.select({ category: giveaways.category })
+    const [giveaway] = await db.select({ id: giveaways.id, category: giveaways.category })
         .from(giveaways)
-        .where(eq(giveaways.id, id));
+        .where(or(eq(giveaways.id, id), eq(giveaways.slug, id)));
 
     if (!giveaway) {
         throw new ApiError(404, 'Giveaway not found');
@@ -270,14 +281,14 @@ router.get('/:id/similar', asyncHandler(async (req, res) => {
         .from(giveaways)
         .where(and(
             eq(giveaways.category, giveaway.category),
-            ne(giveaways.id, id),
+            ne(giveaways.id, giveaway.id),
             eq(giveaways.status, 'active'),
             or(isNull(giveaways.endDate), gt(giveaways.endDate, new Date()))
         ))
         .orderBy(desc(giveaways.createdAt))
         .limit(3);
 
-    res.json(similarGiveaways);
+    res.json(await attachBrandSlugs(similarGiveaways));
 }));
 
 // Create a new giveaway (Admin or Internal)
