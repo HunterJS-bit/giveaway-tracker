@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { COUNTRY_HUBS, countryPath } from '~/utils/countries';
+import { getRetailerHub } from '~/utils/hubs';
+import { activeCampaignsCountLabel, truncateAtWord } from '~/utils/seo';
 
 const props = defineProps<{
   country: string;
@@ -16,7 +18,7 @@ if (!Number.isFinite(props.page) || props.page < 1) {
 }
 
 const basePath = countryPath(hub.slug);
-const canonicalPath = props.page === 1 ? basePath : `${basePath}/page/${props.page}`;
+const canonicalPath = computed(() => (props.page === 1 ? basePath : `${basePath}/page/${props.page}`));
 
 const config = useRuntimeConfig();
 const apiBase = String(config.public.apiBase || '').replace(/\/+$/, '');
@@ -36,7 +38,54 @@ const expired = computed(() => expiredData.value?.data ?? []);
 // FilteredGiveawayPage already emits the BreadcrumbList and the active
 // ItemList, so the country component only contributes the FAQ schema.
 const { setJsonLd, faqPage } = useStructuredData();
-setJsonLd(`ld-country-${canonicalPath}`, () => faqPage(hub.faqs));
+setJsonLd(`ld-country-${hub.slug}`, () => faqPage(hub.faqs));
+
+const titleBase = hub.title.split(' — ')[0].trim();
+
+// Unique per country and per result set: real count, real organizers/lanaci
+// present on the page, and a page-number distinction on page > 1.
+const metaCustomizer = ({ page, totalCount, giveaways }: { page: number; totalCount: number; giveaways: any[] }) => {
+  const countPhrase = totalCount > 0 ? activeCampaignsCountLabel(totalCount) : '';
+  const title = page > 1
+    ? `${titleBase} — strana ${page}${countPhrase ? `, ${countPhrase}` : ''}`
+    : countPhrase
+      ? `${titleBase} — ${countPhrase}`
+      : `${titleBase} — aktuelne i završene kampanje`;
+
+  const retailerLabels: string[] = [];
+  const brandLabels: string[] = [];
+  const pushUnique = (list: string[], value?: string | null) => {
+    const clean = (value || '').trim();
+    if (!clean) return;
+    if (list.some(item => item.toLowerCase() === clean.toLowerCase())) return;
+    list.push(clean);
+  };
+
+  for (const g of giveaways) {
+    for (const r of (Array.isArray(g.retailers) ? g.retailers : [])) {
+      pushUnique(retailerLabels, getRetailerHub(r)?.label || r);
+    }
+    pushUnique(brandLabels, g.brand);
+  }
+
+  const retailersShown = retailerLabels.slice(0, 4);
+  const extraBrands = brandLabels
+    .filter(b => !retailersShown.some(r => r.toLowerCase() === b.toLowerCase()))
+    .slice(0, Math.max(0, 4 - retailersShown.length));
+  const organizers = [...retailersShown, ...extraBrands];
+
+  const lead = totalCount > 0
+    ? `Pronađi ${activeGiveawaysCountLabel(totalCount)} u ${hub.locative}`
+    : `Pregled nagradnih igara u ${hub.locative} (trenutno nema aktivnih)`;
+  const who = organizers.length ? `: ${organizers.join(', ')}` : '';
+  const pagePrefix = page > 1 ? `Strana ${page}. ` : '';
+  const tail = ' Proveri rokove prijave, nagrade i uslove učešća.';
+
+  return {
+    title: truncateAtWord(title, 68),
+    description: truncateAtWord(`${pagePrefix}${lead}${who}.${tail}`, 158),
+  };
+};
 </script>
 
 <template>
@@ -49,6 +98,7 @@ setJsonLd(`ld-country-${canonicalPath}`, () => faqPage(hub.faqs));
     :title="hub.title"
     :heading="hub.heading"
     :description="hub.description"
+    :meta-customizer="metaCustomizer"
     :query="{ country: hub.code }"
     :intro="hub.intro"
     :min-indexable-count="4"
