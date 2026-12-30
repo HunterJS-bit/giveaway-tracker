@@ -134,6 +134,15 @@ export const giveaways = pgTable('giveaways', {
     retailers: text('retailers').array().default([]).notNull(),
     winnerName: text('winner_name'),
     winnerAnnouncedAt: timestamp('winner_announced_at'),
+    // Admin-managed detail facts (all optional; public pages fall back to
+    // general guidance when a field has not been filled in yet).
+    howToEnter: text('how_to_enter'),
+    entryMechanic: text('entry_mechanic'),
+    ageLimit: text('age_limit'),
+    residencyLimit: text('residency_limit'),
+    winnerAnnouncementInfo: text('winner_announcement_info'),
+    officialRulesUrl: text('official_rules_url'),
+    lastVerifiedAt: timestamp('last_verified_at'),
     startDate: timestamp('start_date'),
     endDate: timestamp('end_date'),
     isFeatured: boolean('is_featured').default(false).notNull(),
