@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db';
-import { giveaways, comments } from '../db/schema';
-import { eq, desc, asc, ne, and, or, sql, count, lt, gt, isNull, isNotNull } from 'drizzle-orm';
+import { giveaways, comments, rewards, giveawayRewards } from '../db/schema';
+import { eq, desc, asc, ne, and, or, sql, count, lt, gt, isNull, isNotNull, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin, AuthRequest } from '../middleware/auth';
 import { asyncHandler, ApiError } from '../middleware/errorHandler';
@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { inferPlatform } from '../utils/slug';
 import { makeUniqueSlug, normalizeRetailers } from '../utils/giveaway';
 import { normalizeCountry } from '../utils/countries';
+import { getRewardsForGiveawayIds } from '../utils/rewards';
 
 const router = Router();
 
@@ -50,6 +51,7 @@ router.get('/', asyncHandler(async (req, res) => {
     const receiptsFilter = req.query.receipts as string;
     const freeFilter = req.query.free as string;
     const retailerFilter = req.query.retailer as string;
+    const rewardFilter = req.query.reward as string;
     const brandFilter = req.query.brand as string;
     const brandIdFilter = req.query.brandId as string;
     const countryFilter = readCountry(req.query.country);
@@ -67,7 +69,11 @@ router.get('/', asyncHandler(async (req, res) => {
         whereConditions.push(eq(giveaways.category, categoryFilter));
     }
     if (search) {
-        whereConditions.push(sql`(${giveaways.title} ILIKE ${`%${search}%`} OR ${giveaways.brand} ILIKE ${`%${search}%`})`);
+        whereConditions.push(sql`(${giveaways.title} ILIKE ${`%${search}%`} OR ${giveaways.brand} ILIKE ${`%${search}%`} OR exists (
+            select 1 from giveaway_rewards gr
+            inner join rewards r on r.id = gr.reward_id
+            where gr.giveaway_id = ${giveaways.id} and r.name ILIKE ${`%${search}%`}
+        ))`);
     }
     if (platformFilter && platformFilter !== 'All') {
         whereConditions.push(eq(giveaways.platform, platformFilter));
@@ -80,6 +86,13 @@ router.get('/', asyncHandler(async (req, res) => {
     }
     if (retailerFilter) {
         whereConditions.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (rewardFilter) {
+        whereConditions.push(sql`exists (
+            select 1 from giveaway_rewards gr
+            inner join rewards r on r.id = gr.reward_id
+            where gr.giveaway_id = ${giveaways.id} and r.slug = ${rewardFilter}
+        )`);
     }
     if (brandIdFilter) {
         whereConditions.push(eq(giveaways.brandId, brandIdFilter));
@@ -116,7 +129,9 @@ router.get('/', asyncHandler(async (req, res) => {
     }
 
     const allGiveaways = await query;
-    res.json({ data: allGiveaways, totalCount });
+    const rewardMap = await getRewardsForGiveawayIds(allGiveaways.map((g: any) => g.id));
+    const data = allGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    res.json({ data, totalCount });
 }));
 
 // Get expired giveaways: status is "expired" or the end date has already passed.
@@ -131,6 +146,7 @@ router.get('/expired', asyncHandler(async (req, res) => {
     const receiptsFilter = req.query.receipts as string;
     const freeFilter = req.query.free as string;
     const retailerFilter = req.query.retailer as string;
+    const rewardFilter = req.query.reward as string;
     const brandFilter = req.query.brand as string;
     const brandIdFilter = req.query.brandId as string;
     const countryFilter = readCountry(req.query.country);
@@ -155,6 +171,13 @@ router.get('/expired', asyncHandler(async (req, res) => {
     }
     if (retailerFilter) {
         filters.push(sql`${giveaways.retailers} @> ARRAY[${retailerFilter}]::text[]`);
+    }
+    if (rewardFilter) {
+        filters.push(sql`exists (
+            select 1 from giveaway_rewards gr
+            inner join rewards r on r.id = gr.reward_id
+            where gr.giveaway_id = ${giveaways.id} and r.slug = ${rewardFilter}
+        )`);
     }
     if (brandIdFilter) {
         filters.push(eq(giveaways.brandId, brandIdFilter));
@@ -184,7 +207,9 @@ router.get('/expired', asyncHandler(async (req, res) => {
     }
 
     const expiredGiveaways = await query;
-    res.json({ data: expiredGiveaways, totalCount });
+    const rewardMap = await getRewardsForGiveawayIds(expiredGiveaways.map((g: any) => g.id));
+    const data = expiredGiveaways.map((g: any) => ({ ...g, rewards: rewardMap.get(g.id) || [] }));
+    res.json({ data, totalCount });
 }));
 
 // Get giveaways with an announced winner (for /dobitnici).
@@ -226,7 +251,8 @@ router.get('/:id', asyncHandler(async (req, res) => {
     if (!giveaway) {
         throw new ApiError(404, 'Giveaway not found');
     }
-    res.json(giveaway);
+    const rewardMap = await getRewardsForGiveawayIds([giveaway.id]);
+    res.json({ ...giveaway, rewards: rewardMap.get(giveaway.id) || [] });
 }));
 
 // Get similar giveaways related to exactly one giveaway by category

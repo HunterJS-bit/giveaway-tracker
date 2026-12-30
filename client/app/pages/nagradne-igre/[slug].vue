@@ -4,6 +4,12 @@ import { categoryPath, getCategoryIcon, getCategoryLabel } from '~/utils/categor
 import { countryByCode, countryPath } from '~/utils/countries';
 import { brandPath } from '~/utils/brands';
 
+interface RewardRef {
+  id?: string;
+  slug: string;
+  name: string;
+}
+
 interface Giveaway {
   id: string;
   slug?: string;
@@ -27,6 +33,7 @@ interface Giveaway {
   requiresReceipt?: boolean;
   isFree?: boolean;
   retailers?: string[];
+  rewards?: RewardRef[];
   winnerName?: string | null;
   winnerAnnouncedAt?: string | null;
   startDate?: string;
@@ -487,6 +494,7 @@ setJsonLd('ld-detail-breadcrumb', () => breadcrumbs([
             </div>
 
             <RetailerTags :retailers="giveaway.retailers" />
+            <RewardTags :rewards="giveaway.rewards" />
 <!-- 
             <div class="prize-box">
               <span class="prize-icon" aria-hidden="true">
