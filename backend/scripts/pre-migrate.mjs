@@ -29,6 +29,25 @@ async function main() {
                 END IF;
             END $$;
         `);
+        // Pre-create nullable giveaway detail columns on an existing database
+        // so `drizzle-kit push --force` never hits an interactive prompt.
+        await client.query(`
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_schema = 'public' AND table_name = 'giveaways'
+                ) THEN
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS how_to_enter text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS entry_mechanic text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS age_limit text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS residency_limit text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS winner_announcement_info text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS official_rules_url text;
+                    ALTER TABLE giveaways ADD COLUMN IF NOT EXISTS last_verified_at timestamp;
+                END IF;
+            END $$;
+        `);
         console.log('[pre-migrate] OK');
     } finally {
         await client.end();
