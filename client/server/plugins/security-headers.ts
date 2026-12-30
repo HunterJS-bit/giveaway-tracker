@@ -13,8 +13,31 @@ export default defineNitroPlugin((nitroApp) => {
 
     const config = useRuntimeConfig(event);
     const apiOrigin = originOf(String(config.public.apiBase || ''));
-    const connectSources = ["'self'", 'https://accounts.google.com', ...(apiOrigin ? [apiOrigin] : [])];
-    const imageSources = ["'self'", 'data:', 'blob:', 'https://*.r2.dev', ...(apiOrigin ? [apiOrigin] : [])];
+    const connectSources = [
+      "'self'",
+      'https://accounts.google.com',
+      // GTM runtime/config requests and GA4 collect beacons.
+      'https://www.googletagmanager.com',
+      'https://*.googletagmanager.com',
+      'https://www.google-analytics.com',
+      'https://*.google-analytics.com',
+      'https://*.analytics.google.com',
+      // GA4 parallel beacon on the Google domain (/g/collect).
+      'https://www.google.com',
+      ...(apiOrigin ? [apiOrigin] : []),
+    ];
+    const imageSources = [
+      "'self'",
+      'data:',
+      'blob:',
+      'https://*.r2.dev',
+      // GA4 pixel fallback / GTM tracking pixels.
+      'https://www.google-analytics.com',
+      'https://*.google-analytics.com',
+      'https://www.googletagmanager.com',
+      'https://www.google.com',
+      ...(apiOrigin ? [apiOrigin] : []),
+    ];
 
     const headers: Record<string, string> = {
       // Nuxt requires inline scripts/styles for hydration; keep everything
@@ -25,12 +48,12 @@ export default defineNitroPlugin((nitroApp) => {
         "object-src 'none'",
         "frame-ancestors 'none'",
         "form-action 'self'",
-        "script-src 'self' 'unsafe-inline' https://accounts.google.com",
-        "style-src 'self' 'unsafe-inline'",
+        "script-src 'self' 'unsafe-inline' https://accounts.google.com https://www.googletagmanager.com https://static.cloudflareinsights.com",
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com",
         `img-src ${imageSources.join(' ')}`,
         "font-src 'self' data:",
         `connect-src ${connectSources.join(' ')}`,
-        'frame-src https://accounts.google.com',
+        'frame-src https://accounts.google.com https://www.googletagmanager.com',
         'upgrade-insecure-requests',
       ].join('; '),
       'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
