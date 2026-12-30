@@ -22,6 +22,7 @@ import contactRoutes from './routes/contact';
 import brandsRoutes from './routes/brands';
 import blogPostsRoutes from './routes/blogPosts';
 import winnerPostsRoutes from './routes/winnerPosts';
+import rewardsRoutes from './routes/rewards';
 import { runSeoBackfill } from './utils/backfill';
 
 dotenv.config();
@@ -126,6 +127,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/brands', brandsRoutes);
+app.use('/api/rewards', rewardsRoutes);
 app.use('/api/blog-posts', blogPostsRoutes);
 app.use('/api/winner-posts', winnerPostsRoutes);
 app.use('/', (req, res) => {

@@ -5,9 +5,9 @@ interface WinnerPost {
   id: string
   slug: string
   title: string
-  winnerName: string
   excerpt: string
   giveawayUrl?: string | null
+  announcementUrl?: string | null
   createdAt: string
   updatedAt?: string
 }
@@ -86,7 +86,7 @@ setJsonLd(`ld-winner-posts-${props.page}`, () => [
     ...(props.page > 1 ? [{ name: `Strana ${props.page}`, url: canonicalPath }] : []),
   ]),
   blogPostings(posts.value.map(post => ({
-    title: `${post.winnerName} — ${post.title}`,
+    title: post.title,
     excerpt: post.excerpt,
     category: 'Dobitnici',
     dateIso: post.createdAt,
@@ -126,7 +126,7 @@ const pageHref = (target: number) =>
         <article v-for="post in posts" :key="post.id" class="post-card">
           <div class="winner-badge">
             <span aria-hidden="true">🏆</span>
-            <span>Pobednik: <strong>{{ post.winnerName }}</strong></span>
+            <span>Objava dobitnika</span>
           </div>
 
           <div class="post-meta">
@@ -151,6 +151,15 @@ const pageHref = (target: number) =>
               class="giveaway-link"
             >
               Nagradna igra ↗
+            </a>
+            <a
+              v-if="safeWinnerLink(post.announcementUrl)"
+              :href="safeWinnerLink(post.announcementUrl)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="giveaway-link"
+            >
+              Originalna objava ↗
             </a>
           </div>
         </article>

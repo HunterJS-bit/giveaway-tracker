@@ -4,7 +4,7 @@
       <div class="header-left">
         <h1 class="page-title">{{ isEditing ? 'Uredi objavu dobitnika' : 'Dodaj objavu dobitnika' }}</h1>
         <p class="subtitle">
-          {{ isEditing ? 'Izmeni podatke o dobitniku i tekst objave.' : 'Kreiraj novu objavu za /dobitnici.' }}
+          {{ isEditing ? 'Izmeni naslov, tekst objave i linkove.' : 'Kreiraj novu objavu o dobitnicima za /dobitnici.' }}
         </p>
       </div>
       <div class="header-actions">
@@ -19,7 +19,7 @@
 
     <form v-else @submit.prevent="handleSubmit" class="winner-form">
       <div class="form-section">
-        <h3>Informacije o dobitniku</h3>
+        <h3>Informacije o objavi</h3>
 
         <div class="form-group">
           <label for="title">Naslov objave *</label>
@@ -28,21 +28,10 @@
             v-model="form.title"
             type="text"
             maxlength="200"
-            placeholder="Npr: Rezultati nagradne igre „Ugrij zimu nagradama“"
+            placeholder="Npr: Dobitnici prazničnog giveaway-a"
             required
           />
-        </div>
-
-        <div class="form-group">
-          <label for="winnerName">Ime dobitnika *</label>
-          <input
-            id="winnerName"
-            v-model="form.winnerName"
-            type="text"
-            maxlength="150"
-            placeholder="Npr: Ana Petrović"
-            required
-          />
+          <p class="help-text">U tekst objave unesi sve dobitnike i njihove nagrade — jedna osoba ili više njih.</p>
         </div>
 
         <div class="form-row">
@@ -62,15 +51,27 @@
         </div>
 
         <div class="form-group">
-          <label for="giveawayUrl">Link ka nagradnoj igri (opciono)</label>
+          <label for="giveawayUrl">Link ka nagradnoj igri na sajtu (opciono)</label>
           <input
             id="giveawayUrl"
             v-model="form.giveawayUrl"
             type="text"
             maxlength="500"
-            placeholder="https://... ili /nagradne-igre/naziv-igre"
+            placeholder="https://svenagradneigre.rs/nagradne-igre/... ili /nagradne-igre/..."
           />
-          <p class="help-text">Prihvata se puna https adresa ili interni put koji počinje sa /.</p>
+          <p class="help-text">Link do nagradne igre na našem sajtu.</p>
+        </div>
+
+        <div class="form-group">
+          <label for="announcementUrl">Link ka originalnoj objavi sa dobitnicima (opciono)</label>
+          <input
+            id="announcementUrl"
+            v-model="form.announcementUrl"
+            type="text"
+            maxlength="500"
+            placeholder="https://www.instagram.com/p/..."
+          />
+          <p class="help-text">Link do posta (npr. Instagram, Facebook) u kome su objavljeni dobitnici.</p>
         </div>
       </div>
 
@@ -117,9 +118,9 @@ const isEditing = computed(() => !!editingId.value);
 
 const form = ref({
   title: '',
-  winnerName: '',
   body: '',
   giveawayUrl: '',
+  announcementUrl: '',
   createdAt: '',
   published: true,
 });
@@ -141,9 +142,9 @@ const fetchPost = async () => {
   try {
     const post = await $fetch<{
       title: string;
-      winnerName: string;
       body: string;
       giveawayUrl?: string | null;
+      announcementUrl?: string | null;
       createdAt: string;
       published: boolean;
     }>(`/api/admin/winner-posts/${encodeURIComponent(editingId.value)}`, {
@@ -153,9 +154,9 @@ const fetchPost = async () => {
 
     form.value = {
       title: post.title,
-      winnerName: post.winnerName,
       body: post.body,
       giveawayUrl: post.giveawayUrl || '',
+      announcementUrl: post.announcementUrl || '',
       createdAt: toDateTimeInput(post.createdAt),
       published: post.published,
     };
@@ -181,17 +182,22 @@ const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g
 const handleSubmit = async () => {
   error.value = '';
   const title = form.value.title.trim();
-  const winnerName = form.value.winnerName.trim();
   const body = form.value.body.trim();
   const giveawayUrl = form.value.giveawayUrl.trim();
+  const announcementUrl = form.value.announcementUrl.trim();
 
-  if (!title || !winnerName || !plainText(body)) {
-    error.value = 'Naslov, ime dobitnika i tekst objave su obavezni.';
+  if (!title || !plainText(body)) {
+    error.value = 'Naslov i tekst objave su obavezni.';
     return;
   }
 
   if (giveawayUrl && !safeWinnerLink(giveawayUrl)) {
-    error.value = 'Link ka nagradnoj igri mora biti https URL ili interni put koji počinje sa /.';
+    error.value = 'Link ka nagradnoj igri mora biti http(s) URL ili interni put koji počinje sa /.';
+    return;
+  }
+
+  if (announcementUrl && !safeWinnerLink(announcementUrl)) {
+    error.value = 'Link ka originalnoj objavi mora biti http(s) URL ili interni put koji počinje sa /.';
     return;
   }
 
@@ -200,9 +206,9 @@ const handleSubmit = async () => {
   try {
     const payload: Record<string, unknown> = {
       title,
-      winnerName,
       body,
       giveawayUrl,
+      announcementUrl,
       published: form.value.published,
     };
     if (form.value.createdAt) {

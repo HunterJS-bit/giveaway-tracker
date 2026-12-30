@@ -42,6 +42,31 @@ export const brands = pgTable('brands', {
     };
 });
 
+export const rewards = pgTable('rewards', {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => {
+    return {
+        slugIdx: uniqueIndex('reward_slug_idx').on(table.slug),
+        nameIdx: index('reward_name_idx').on(table.name),
+    };
+});
+
+export const giveawayRewards = pgTable('giveaway_rewards', {
+    giveawayId: text('giveaway_id').references(() => giveaways.id, { onDelete: 'cascade' }).notNull(),
+    rewardId: text('reward_id').references(() => rewards.id, { onDelete: 'cascade' }).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => {
+    return {
+        pk: uniqueIndex('giveaway_reward_pk').on(table.giveawayId, table.rewardId),
+        giveawayIdx: index('giveaway_reward_giveaway_idx').on(table.giveawayId),
+        rewardIdx: index('giveaway_reward_reward_idx').on(table.rewardId),
+    };
+});
+
 export const blogPosts = pgTable('blog_posts', {
     id: text('id').primaryKey(),
     slug: text('slug').notNull(),
@@ -61,10 +86,11 @@ export const winnerPosts = pgTable('winner_posts', {
     id: text('id').primaryKey(),
     slug: text('slug').notNull(),
     title: text('title').notNull(),
-    winnerName: text('winner_name').notNull(),
     body: text('body').notNull(),
-    // Optional link to the giveaway the winner entered (full URL or /nagradne-igre/...).
+    // Optional link to the giveaway on this site (full URL or /nagradne-igre/...).
     giveawayUrl: text('giveaway_url'),
+    // Optional link to the original external post announcing the winners.
+    announcementUrl: text('announcement_url'),
     published: boolean('published').default(true).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
