@@ -14,6 +14,7 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle.config.ts ./drizzle.config.ts
 COPY --from=build /app/src ./src
+COPY --from=build /app/scripts ./scripts
 
 EXPOSE 3000
-CMD ["sh", "-c", "npx drizzle-kit push && npm start"]
+CMD ["sh", "-c", "node scripts/pre-migrate.mjs && npx drizzle-kit push --force && npm start"]
