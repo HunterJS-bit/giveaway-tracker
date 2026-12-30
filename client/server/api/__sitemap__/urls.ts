@@ -39,6 +39,12 @@ interface WinnerPost {
   updatedAt?: string
 }
 
+interface Reward {
+  slug: string
+  name: string
+  giveawayCount?: number
+}
+
 // Keep each API request bounded; the loop below walks all pages so large feeds
 // are still represented in the sitemap.
 const PAGE_SIZE = 100
@@ -146,7 +152,7 @@ export default defineSitemapEventHandler(async () => {
       .catch(() => 0)
 
   try {
-    const [giveaways, categories, brands, blogPosts, winnerPosts, winnerCount] = await Promise.all([
+    const [giveaways, categories, brands, blogPosts, winnerPosts, winnerCount, rewards] = await Promise.all([
       fetchAllGiveaways(apiBase),
       $fetch<Category[]>(`${apiBase}/api/categories`),
       $fetch<{ data?: Brand[] }>(`${apiBase}/api/brands`, {
@@ -157,6 +163,9 @@ export default defineSitemapEventHandler(async () => {
       }).catch(() => ({ data: [] as BlogPost[] })),
       fetchAllWinnerPosts(apiBase),
       countWinners(),
+      $fetch<{ data?: Reward[] }>(`${apiBase}/api/rewards`, {
+        query: { limit: 200 },
+      }).catch(() => ({ data: [] as Reward[] })),
     ])
 
     // /api/giveaways only returns active giveaways, which is exactly the set
@@ -302,6 +311,12 @@ export default defineSitemapEventHandler(async () => {
         changefreq: 'weekly',
         priority: 0.6,
       })
+    }
+
+    // Reward hubs are backed by real reward tags attached to active giveaways.
+    for (const reward of rewards?.data || []) {
+      if (!reward?.slug || (reward.giveawayCount || 0) < 1) continue
+      addHub(`/nagrade/${reward.slug}`, reward.giveawayCount || 0, 'weekly', 0.6)
     }
 
     COUNTRIES.forEach(({ slug }, index) => {
