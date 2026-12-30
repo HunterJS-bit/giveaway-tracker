@@ -13,6 +13,7 @@ import { resolveOrCreateBrand } from '../utils/brands';
 import { normalizeCountry } from '../utils/countries';
 import { blogPostExcerpt, makeUniqueBlogPostSlug } from '../utils/blogPosts';
 import { winnerPostExcerpt, makeUniqueWinnerPostSlug } from '../utils/winnerPosts';
+import { setGiveawayRewards } from '../utils/rewards';
 
 const router = Router();
 
@@ -54,6 +55,7 @@ const CreateGiveawaySchema = z.object({
     requiresReceipt: z.boolean().default(false),
     isFree: z.boolean().default(true),
     retailers: z.union([z.array(z.string()), z.string()]).optional(),
+    rewards: z.union([z.array(z.string()), z.string()]).optional(),
     winnerName: optionalText(150),
     winnerAnnouncedAt: optionalDate,
 });
@@ -138,7 +140,9 @@ router.post('/giveaways', requireAdmin as any, asyncHandler(async (req, res) => 
         updatedAt: now,
     }).returning();
 
-    res.status(201).json(newGiveaway);
+    const rewards = await setGiveawayRewards(id, validated.rewards);
+
+    res.status(201).json({ ...newGiveaway, rewards });
 }));
 
 // --- Admin Blog Posts ---
@@ -226,11 +230,27 @@ router.delete('/blog-posts/:id', requireAdmin as any, asyncHandler(async (req, r
 }));
 
 // --- Admin Winner Posts ---
+const winnerLinkField = z.preprocess(
+    blankToUndefined,
+    z.string().trim().max(500)
+        .refine((value) => {
+            if (/^\/(?!\/)/.test(value)) return true;
+            try {
+                const url = new URL(value);
+                return url.protocol === 'http:' || url.protocol === 'https:';
+            } catch {
+                return false;
+            }
+        }, 'Link mora biti http(s) URL ili interni put koji počinje sa /.')
+        .optional()
+        .default(''),
+);
+
 const CreateWinnerPostSchema = z.object({
     title: z.string().trim().min(1, 'Naslov je obavezan').max(200),
-    winnerName: z.string().trim().min(1, 'Ime dobitnika je obavezno').max(150),
     body: z.string().trim().min(1, 'Tekst objave je obavezan').max(100000),
-    giveawayUrl: z.preprocess(blankToUndefined, z.string().trim().max(500).optional().default('')),
+    giveawayUrl: winnerLinkField,
+    announcementUrl: winnerLinkField,
     createdAt: optionalDate,
     published: z.boolean().default(true),
 });
@@ -268,9 +288,9 @@ router.post('/winner-posts', requireAdmin as any, asyncHandler(async (req, res) 
         id: uuidv4(),
         slug: await makeUniqueWinnerPostSlug(validated.title),
         title: validated.title,
-        winnerName: validated.winnerName,
         body: validated.body,
         giveawayUrl: validated.giveawayUrl || null,
+        announcementUrl: validated.announcementUrl || null,
         published: validated.published,
         createdAt: validated.createdAt ?? now,
         updatedAt: now,
@@ -291,9 +311,9 @@ router.put('/winner-posts/:id', requireAdmin as any, asyncHandler(async (req, re
     const [post] = await db.update(winnerPosts)
         .set({
             title: validated.title,
-            winnerName: validated.winnerName,
             body: validated.body,
             giveawayUrl: validated.giveawayUrl || null,
+            announcementUrl: validated.announcementUrl || null,
             published: validated.published,
             createdAt: validated.createdAt ?? new Date(),
             updatedAt: new Date(),
